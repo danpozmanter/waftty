@@ -665,12 +665,25 @@ pub fn journey() -> Result<(), errors::Error> {
     s.run_command(0, commands::COPY_LINK)
     s.flush()?
     require(clipboard::text() == f"mailto:{address}", f"Copy Link over an address copied {clipboard::text()}")?
+    // With nothing selected, Copy copies the link the right click was on.
+    let Some(blank) = cell_point(s, 5, 5) else { return Err(errors::new("the terminal has no cells")) }
+    let bx, by = blank
+    s.click_at(bx, by)?
+    for target in #[(x, y, 3, link), (ax, ay, 4, address)] {
+        let tx, ty, down, wanted = target
+        clipboard::set_text("")
+        s.right_click_at(tx, ty)?
+        for _ in 0..down { s.press(Key::Down, Mods::default())? }
+        s.press(Key::Return, Mods::default())?
+        s.flush()?
+        require(clipboard::text() == wanted, f"Copy with nothing selected copied {clipboard::text()}, not {wanted}")?
+    }
     s.press(Key::F10, Mods { shift: true, ..Mods::default() })?
     s.flush()?
     require(entry_line(s.semantics(0).dump(), "Open Link").is_empty(), "a menu opened from the keyboard offers to open a link")?
     s.press(Key::Escape, Mods::default())?
     s.flush()?
-    println("links: the pointer showed a hand over a printed URL; a right click on it offered Open Link and Copy Link, and on an email address Copy Email Address too; each copied what it names")
+    println("links: the pointer showed a hand over a printed URL; a right click on it offered Open Link and Copy Link, and on an email address Copy Email Address too; each copied what it names, and Copy with nothing selected copied the link")
 
     shortcut(&mut s, commands::NEW_WINDOW)?
     s.flush()?
