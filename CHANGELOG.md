@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.6 - Fixing copy/clipboard bug
+
+- Copy in the right-click menu, with nothing selected, copies the link or path under the click instead of nothing.
+
 ## 0.9.5 - Gossamer 0.85.0
 
 - Builds on windowing-gos 0.4.5, gui-engine-gos 0.6.3, and gui-gos 0.5.3. Requires Gossamer 0.85.0.

@@ -551,6 +551,11 @@ fn command(m: &mut Model, window: String, id: String) {
         commands::OPEN_LINK => {
             if let Some(t) = tab && !t.link.is_empty() { gui::perform(Effect::OpenUrl(t.link)) }
         }
+        // The terminal copies its selection itself; with nothing selected,
+        // Copy reaches here and takes the link the pointer last pressed on.
+        commands::COPY => {
+            if let Some(t) = tab && !t.link.is_empty() { gui::perform(Effect::SetClipboard(commands::shown_text_of(t.link))) }
+        }
         commands::COPY_LINK => {
             if let Some(t) = tab && !t.link.is_empty() { gui::perform(Effect::SetClipboard(t.link)) }
         }

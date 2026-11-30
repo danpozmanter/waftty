@@ -3,6 +3,8 @@
 // and Windows waftty's shortcuts sit on Ctrl+Shift, as in other desktop
 // terminals; on macOS they sit on Command, which programs never read.
 
+use std::path
+
 use gui
 use gui::Command
 use gui::widgets::menus
@@ -199,6 +201,13 @@ pub fn email_of(link: String) -> Option<String> {
         None => rest
     }
     if address.is_empty() { None } else { Some(address) }
+}
+
+/// The plain text `link` stands for: a file link's path, a mailto link's
+/// address, and any other link itself.
+pub fn shown_text_of(link: String) -> String {
+    if let Some(path) = suffix(link, "file://") { return path::normalize(path.replace("%25", "%")) }
+    email_of(link).unwrap_or(link)
 }
 
 /// The tab command `id` shows, if it is one of the Tabs menu's tab entries.
@@ -466,6 +475,13 @@ mod tests {
         assert(!shown(m, super::COPY_EMAIL))
         m.windows[0].tabs[0].link = "mailto:me@example.org"
         assert(shown(m, super::OPEN_LINK) && shown(m, super::COPY_LINK) && shown(m, super::COPY_EMAIL))
+    }
+
+    #[test]
+    fn a_link_reads_as_its_plain_text() {
+        assert_eq(super::shown_text_of("https://example.org/a%25b"), "https://example.org/a%25b")
+        assert_eq(super::shown_text_of("file:///home/me/100%25/./sub1"), "/home/me/100%/sub1")
+        assert_eq(super::shown_text_of("mailto:me@example.org"), "me@example.org")
     }
 
     #[test]
