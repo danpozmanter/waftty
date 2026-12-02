@@ -2,9 +2,7 @@
 // black rounded tile. Every shape is a distance field in a unit square (y
 // down), so its edges stay smooth at whatever size the icon is drawn.
 
-use std::math
-
-use gui
+use {std::math, gui}
 
 const TILE_RADIUS: f64 = 0.2
 const STROKE: f64 = 0.028
@@ -67,7 +65,7 @@ pub fn waftty(size: i64) -> gui::AppIcon {
             rgba[i + 3] = (tile * 255.0 + 0.5) as% u8
         }
     }
-    gui::AppIcon { rgba: rgba, width: size, height: size }
+    gui::AppIcon { rgba, width: size, height: size }
 }
 
 #[cfg(test)]

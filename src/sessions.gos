@@ -5,14 +5,14 @@
 // recorded nothing for yet is listed too, and resuming it starts the agent
 // afresh in its folder. Private tabs add none.
 
-use std::{env, errors, fs, path, strconv, time}
-use std::encoding::json
-
-use gui::services
-
-use clock
-use info
-use recent
+use {
+    std::{env, errors, fs, path, strconv, time}
+    std::encoding::json
+    gui::services
+    clock
+    info
+    recent
+}
 
 /// The most sessions the list keeps.
 pub const LIMIT: i64 = 20
@@ -76,7 +76,7 @@ pub fn load() -> Vec<Session> {
 /// Saves `sessions` as the list.
 pub fn save(sessions: Vec<Session>) -> Result<(), errors::Error> {
     // Replaced whole, so another waftty process never reads it half written.
-    services::write_atomic(file(), json::encode(Saved { sessions: sessions })?.bytes())
+    services::write_atomic(file(), json::encode(Saved { sessions })?.bytes())
 }
 
 /// Forgets every session: the list is empty from here on.
@@ -162,12 +162,12 @@ pub fn current(agent: String, dir: String, since: i64, known: Session, live: Opt
         if !id.is_empty() {
             let given = match live { Some(l) => l.started, None => known.started }
             let started = if given > 0 { given } else { began }
-            return claude_by_id(claude_root(), dir, id).unwrap_or(Session { agent: agent, id: id, dir: dir, title: "", used: started, started: started, empty: true })
+            return claude_by_id(claude_root(), dir, id).unwrap_or(Session { agent, id, dir, title: "", used: started, started, empty: true })
         }
     }
     if let Some(found) = latest(agent, dir, since) { return found }
     if known_here && !known.id.is_empty() { return known }
-    Session { agent: agent, id: "", dir: dir, title: "", used: began, started: began, empty: true }
+    Session { agent, id: "", dir, title: "", used: began, started: began, empty: true }
 }
 
 /// The sessions agents of kind `agent` registered for themselves and run
@@ -185,7 +185,7 @@ pub fn live(agent: String) -> Vec<Live> {
         let id = v.get("sessionId").and_then(|i| i.as_str()).unwrap_or("")
         let dir = v.get("cwd").and_then(|c| c.as_str()).unwrap_or("")
         let started = v.get("startedAt").and_then(|t| t.as_i64()).unwrap_or(0)
-        if pid > 0 && !id.is_empty() { out.push(Live { pid: pid, id: id, dir: dir, started: started }) }
+        if pid > 0 && !id.is_empty() { out.push(Live { pid, id, dir, started }) }
     }
     out
 }
@@ -391,7 +391,7 @@ fn claude_read(found: (String, String, i64), dir: String) -> Option<Session> {
     if !cwd.is_empty() && cwd != dir { return None }
     let title = if !custom_title.is_empty() { custom_title } else if !ai_title.is_empty() { ai_title } else { prompt }
     let shown = one_line(title, 80)
-    Some(Session { agent: "claude", id: id, dir: dir, title: shown, used: modified, started: started, empty: false })
+    Some(Session { agent: "claude", id, dir, title: shown, used: modified, started, empty: false })
 }
 
 fn codex_latest(root: String, dir: String, since: i64) -> Option<Session> {
@@ -417,7 +417,7 @@ fn codex_latest(root: String, dir: String, since: i64) -> Option<Session> {
 // The name Codex gave each session, by id: its session index keeps one line
 // per naming, the latest last.
 fn codex_titles(root: String) -> Map<String, String> {
-    let mut titles = Map::new()
+    let mut titles = {}
     for line in tail_lines(path::join(root, "session_index.jsonl")) {
         let Ok(v) = json::parse(line) else { continue }
         let id = v.get("id").and_then(|i| i.as_str()).unwrap_or("")
@@ -479,7 +479,7 @@ fn codex_read(found: (String, String, i64), dir: String, titles: Map<String, Str
     }
     if cwd != dir { return None }
     let title = titles.get(id).unwrap_or(prompt)
-    Some(Session { agent: "codex", id: id, dir: dir, title: one_line(title, 80), used: modified, started: started, empty: false })
+    Some(Session { agent: "codex", id, dir, title: one_line(title, 80), used: modified, started, empty: false })
 }
 
 // The text the user typed, when Codex event `payload` is a prompt: a
@@ -531,7 +531,7 @@ fn pi_read(found: (String, String, i64), dir: String) -> Option<Session> {
     }
     if cwd != dir { return None }
     let title = if name_given.is_empty() { one_line(prompt, 80) } else { one_line(name_given, 80) }
-    Some(Session { agent: "pi", id: id, dir: dir, title: title, used: modified, started: started, empty: false })
+    Some(Session { agent: "pi", id, dir, title, used: modified, started, empty: false })
 }
 
 // The most parts of a message looked through for its text: a prompt leads
@@ -777,7 +777,7 @@ mod tests {
     #[test]
     fn a_session_with_nothing_in_it_resumes_as_the_agent_afresh() {
         for agent in #["claude", "codex", "pi"] {
-            assert_eq(resume_input(Session { agent: agent, empty: true, ..Session::default() }), Some(f"{agent}\r"))
+            assert_eq(resume_input(Session { agent, empty: true, ..Session::default() }), Some(f"{agent}\r"))
         }
         let named = Session { agent: "claude", id: "35892bcb-7adb-4d89-8ef3-9a49a87ef33e", empty: true, ..Session::default() }
         assert_eq(resume_input(named), Some("claude\r"))
@@ -847,9 +847,9 @@ mod tests {
         let Ok(root) = fs::temp_dir("waftty-claude-") else { panic("no temporary folder") }
         env::set_var("CLAUDE_CONFIG_DIR", root)
         let id = "2a542c80-9539-4702-810a-22e650b3e7a2"
-        let running = Live { pid: 4242, id: id, dir: "/w", started: 1_794_622_159_426 }
+        let running = Live { pid: 4242, id, dir: "/w", started: 1_794_622_159_426 }
         let fresh = current("claude", "/w", 1_794_622_158_000, Session::default(), Some(running))
-        assert_eq(fresh, Session { agent: "claude", id: id, dir: "/w", title: "", used: 1_794_622_159_426, started: 1_794_622_159_426, empty: true })
+        assert_eq(fresh, Session { agent: "claude", id, dir: "/w", title: "", used: 1_794_622_159_426, started: 1_794_622_159_426, empty: true })
         // A record that gives no start time leaves the one waftty saw.
         let untimed = current("claude", "/w", 1_794_622_158_000, Session::default(), Some(Live { started: 0, ..running }))
         assert_eq(untimed.started, 1_794_622_158_000 + super::START_SLACK_MS)

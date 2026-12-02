@@ -2,38 +2,38 @@
 // the tab strip's requests, what the terminals report, window closing, and
 // the Find, Settings, Edit Colors, About and confirmation dialogs.
 
-use std::{errors, fs, os, path, process, runtime, time}
-
-use gui
-use gui::{Effect, Outcome, UiMsg}
-use gui::dialogs::request
-use gui::dialogs::request::DialogRequest
-use gui::services
-use gui::services::desktop::Urgency
-use gui::terminal::Event
-use windowing
-
-use alerts
-use cli
-use commands
-use drop_down
-use info
-use model
-use model::Model
-use processes
-use prompts
-use recent
-use releases
-use releases::Release
-use schemes
-use search
-use search::Step
-use sessions
-use settings
-use shortcuts
-use signals
-use tiling
-use view
+use {
+    std::{errors, fs, os, path, process, runtime, time}
+    gui
+    gui::{Effect, Outcome, UiMsg}
+    gui::dialogs::request
+    gui::dialogs::request::DialogRequest
+    gui::services
+    gui::services::desktop::Urgency
+    gui::terminal::Event
+    windowing
+    alerts
+    cli
+    commands
+    drop_down
+    info
+    model
+    model::Model
+    processes
+    prompts
+    recent
+    releases
+    releases::Release
+    schemes
+    search
+    search::Step
+    sessions
+    settings
+    shortcuts
+    signals
+    tiling
+    view
+}
 
 /// The model after `msg`.
 pub fn update(m: Model, msg: UiMsg) -> Model {
@@ -193,7 +193,7 @@ fn keep_timers(m: &mut Model) {
         } else {
             gui::perform(Effect::UnwatchFolder(alerts::RECORDS))
             m.watched_records = ""
-            m.watches = Map::new()
+            m.watches = {}
         }
     }
 }
@@ -202,8 +202,8 @@ fn keep_timers(m: &mut Model) {
 fn sample(m: &mut Model) {
     let now = processes::sample()
     // A tab's program keeps its process for the tab's life.
-    let mut pids = Map::new()
-    let mut tab_of = Map::new()
+    let mut pids = {}
+    let mut tab_of = {}
     for win in m.windows {
         for tab in win.tabs {
             let known = m.monitor.tab_pids.get(tab.key).unwrap_or(0)
@@ -257,7 +257,7 @@ fn watch_records(m: &mut Model) {
 // of their records changed. One that asks for an answer alerts, and one that
 // stopped working has its session recorded as it stands.
 fn watch_agents(m: &mut Model) {
-    let mut watches = Map::new()
+    let mut watches = {}
     let mut w = 0
     while w < m.windows.len() {
         let mut t = 0
@@ -309,7 +309,7 @@ fn needs_you(m: &mut Model, w: i64, t: i64, app: String, what: String) {
 // notification, and a mark on the tab.
 fn alert(m: &mut Model, w: i64, t: i64, title: String, body: String) {
     if in_front(*m, w, t) { return }
-    gui::perform(Effect::Notify { id: f"alert:{m.windows[w].tabs[t].key}", title: title, body: body, urgency: Urgency::Normal })
+    gui::perform(Effect::Notify { id: f"alert:{m.windows[w].tabs[t].key}", title, body, urgency: Urgency::Normal })
     call_attention(m, w, t)
 }
 
@@ -825,7 +825,7 @@ fn terminal_event(m: &mut Model, id: i64, event: Event) {
             if !m.windows[w].tabs[t].reported.reporting {
                 if m.settings.notifications && !in_front(*m, w, t) {
                     let heading = if title.is_empty() { m.windows[w].tabs[t].label() } else { title }
-                    gui::perform(Effect::Notify { id: f"notify:{m.windows[w].tabs[t].key}", title: heading, body: body, urgency: Urgency::Normal })
+                    gui::perform(Effect::Notify { id: f"notify:{m.windows[w].tabs[t].key}", title: heading, body, urgency: Urgency::Normal })
                 }
                 call_attention(m, w, t)
             }
@@ -905,7 +905,10 @@ fn terminal_event(m: &mut Model, id: i64, event: Event) {
             }
             model::retitle(m, w)
         }
+        Event::Unfocused => m.windows[w].tabs[t].focused = false
+        Event::Selected(on) => m.windows[w].tabs[t].selected = on
         Event::Focused => {
+            m.windows[w].tabs[t].focused = true
             if m.windows[w].active != m.windows[w].tabs[t].key { model::focus_pane(m, w, m.windows[w].tabs[t].key) }
             // A click that gives a terminal the focus leaves the palette,
             // Recent Directories and Recent Sessions.

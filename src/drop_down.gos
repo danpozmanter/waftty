@@ -1,13 +1,7 @@
 // The quick terminal (`--quick`): the main window hangs from an edge of its
 // display above every other window, and a global shortcut shows and hides it.
 
-use gui
-use gui::{Edge, Effect}
-
-use model
-use model::Model
-use settings
-use settings::Settings
+use {gui, gui::{Edge, Effect}, model, model::Model, settings, settings::Settings}
 
 /// The id the show-and-hide shortcut is registered under.
 pub const HOTKEY: String = "drop-down"

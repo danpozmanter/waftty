@@ -2,12 +2,7 @@
 // can be told to. Each keeps the session's own history in memory, so earlier
 // lines stay a keypress away, and none of it reaches the history file.
 
-use std::{env, errors, os, path}
-
-use gui::services
-use gui::terminal::Command
-
-use info
+use {std::{env, errors, os, path}, gui::services, gui::terminal::Command, info}
 
 // Bash reads this in place of ~/.bashrc: the user's own startup, then no
 // history file.
@@ -111,7 +106,7 @@ mod tests {
     use gui::terminal::Command
 
     fn shell(program: String, args: Vec<String>) -> Command {
-        Command { program: program, args: args, cwd: "", env: #[] }
+        Command { program, args, cwd: "", env: #[] }
     }
 
     #[test]

@@ -39,7 +39,7 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 
 echo "Building waftty..."
-package="$(bash "$here/scripts/package.sh" "$stage/dist")"
+package="$(bash "$here/scripts/package.sh" --host "$stage/dist")"
 [ -f "$package" ] || die "the package was not built"
 
 case "$os" in

@@ -1,12 +1,7 @@
 // The command line: what a launch asks for, read the same way for waftty's
 // own launch and for a later one forwarded to a running instance.
 
-use std::path
-
-use gui::terminal::Command
-
-use settings
-use settings::Settings
+use {std::path, gui::terminal::Command, settings, settings::Settings}
 
 pub const USAGE: String = """
 usage: waftty [options] [-e program [args...]]

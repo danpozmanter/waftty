@@ -22,7 +22,7 @@ fn numbered(names: [String; 30]) -> Vec<Signal> {
     let mut n = 0
     for name in names {
         n += 1
-        out.push(Signal { number: n, name: name })
+        out.push(Signal { number: n, name })
     }
     out
 }

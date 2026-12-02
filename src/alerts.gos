@@ -40,7 +40,7 @@ pub fn moved(watch: Watch, state: String, waiting_for: String) -> (Watch, Change
     if state == watch.state { return (watch, Change::default()) }
     let stopped = state != "busy"
     let alert = if state == "waiting" { Some(if waiting_for.is_empty() { "an answer" } else { waiting_for }) } else { None }
-    (Watch { state: state, ..watch }, Change { alert: alert, stopped: stopped })
+    (Watch { state, ..watch }, Change { alert, stopped })
 }
 
 /// The records a tab's program reported about itself and its tasks (OSC
@@ -64,14 +64,14 @@ pub fn reported(held: Reported, status: Status) -> (Reported, Change) {
     if status.state == "clear" {
         let under = f"{status.id}/"
         records = records.filter(|r| !status.id.is_empty() && r.0 != status.id && !r.0.starts_with(under))
-        return (Reported { records: records, reporting: true }, Change::default())
+        return (Reported { records, reporting: true }, Change::default())
     }
     let before = records.iter().find(|r| r.0 == status.id).map(|r| r.1).unwrap_or("")
     records = records.filter(|r| r.0 != status.id)
     records.push((status.id, status.state))
     while records.len() > RECORDS_LIMIT { let _ = records.remove(0) }
     let alert = if status.state == "blocked" && before != "blocked" { Some(waited_for(status)) } else { None }
-    (Reported { records: records, reporting: true }, Change { alert: alert, stopped: status.state != "working" })
+    (Reported { records, reporting: true }, Change { alert, stopped: status.state != "working" })
 }
 
 // What a blocked program waits for, as its alert says it: the program's own
@@ -136,7 +136,7 @@ mod tests {
     }
 
     fn status(id: String, state: String, kind: String, msg: String) -> Status {
-        Status { id: id, state: state, app: "codex", kind: kind, progress: -1, title: "", msg: msg }
+        Status { id, state, app: "codex", kind, progress: -1, title: "", msg }
     }
 
     #[test]

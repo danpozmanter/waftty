@@ -17,12 +17,12 @@ pub fn split(layout: Layout, target: String, added: String, across: bool) -> Lay
     match layout {
         Layout::Pane(key) => {
             if key == target {
-                Layout::Split { across: across, ratio: 0.5, first: Layout::Pane(key), second: Layout::Pane(added) }
+                Layout::Split { across, ratio: 0.5, first: Layout::Pane(key), second: Layout::Pane(added) }
             } else {
                 Layout::Pane(key)
             }
         }
-        Layout::Split { across: a, ratio, first, second } => Layout::Split { across: a, ratio: ratio, first: split(first, target, added, across), second: split(second, target, added, across) }
+        Layout::Split { across: a, ratio, first, second } => Layout::Split { across: a, ratio, first: split(first, target, added, across), second: split(second, target, added, across) }
     }
 }
 
@@ -32,7 +32,7 @@ pub fn remove(layout: Layout, key: String) -> Option<Layout> {
     match layout {
         Layout::Pane(k) => if k == key { None } else { Some(Layout::Pane(k)) }
         Layout::Split { across, ratio, first, second } => match (remove(first, key), remove(second, key)) {
-            (Some(a), Some(b)) => Some(Layout::Split { across: across, ratio: ratio, first: a, second: b })
+            (Some(a), Some(b)) => Some(Layout::Split { across, ratio, first: a, second: b })
             (Some(a), None) => Some(a)
             (None, Some(b)) => Some(b)
             (None, None) => None
@@ -59,13 +59,13 @@ pub fn resize(layout: Layout, path: String, ratio: f64) -> Layout {
         Layout::Pane(key) => Layout::Pane(key)
         Layout::Split { across, ratio: old, first, second } => {
             if path.is_empty() {
-                return Layout::Split { across: across, ratio: ratio.clamp(0.05, 0.95), first: first, second: second }
+                return Layout::Split { across, ratio: ratio.clamp(0.05, 0.95), first, second }
             }
             let rest = path.substring(1, path.byte_len())
             if path.starts_with("a") {
-                Layout::Split { across: across, ratio: old, first: resize(first, rest, ratio), second: second }
+                Layout::Split { across, ratio: old, first: resize(first, rest, ratio), second }
             } else {
-                Layout::Split { across: across, ratio: old, first: first, second: resize(second, rest, ratio) }
+                Layout::Split { across, ratio: old, first, second: resize(second, rest, ratio) }
             }
         }
     }

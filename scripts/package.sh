@@ -11,8 +11,10 @@
 #            each needs glibc 2.35 or newer
 #   Windows  waftty-VERSION-ARCH-setup.exe (Inno Setup 6, ImageMagick)
 # Each gets a .sha256 beside it, and its path is printed.
+# With --host the package is for the machine that builds it, as install.sh
+# makes, so it may need that machine's newer glibc.
 #
-# Usage: scripts/package.sh [--installers] [OUT]
+# Usage: scripts/package.sh [--installers | --host] [OUT]
 #
 # Needs the Gossamer toolchain and the libraries at ../goose-libs, where
 # project.toml reaches them. GOS_LLVM_MCPU overrides the portable CPU
@@ -20,10 +22,11 @@
 set -euo pipefail
 
 installers=0
-if [ "${1:-}" = --installers ]; then
-    installers=1
-    shift
-fi
+host=0
+case "${1:-}" in
+    --installers) installers=1; shift ;;
+    --host) host=1; shift ;;
+esac
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 libs="$root/../goose-libs"
 out="$(mkdir -p "${1:-dist}" && cd "${1:-dist}" && pwd)"
@@ -118,7 +121,7 @@ if { [ "$platform" = linux ] || [ "$platform" = freebsd ]; } && ldd "$binary" | 
 fi
 # The Linux packages run on glibc 2.35 (Ubuntu 22.04) and every newer one.
 glibc_floor=2.35
-if [ "$platform" = linux ]; then
+if [ "$platform" = linux ] && [ "$host" -eq 0 ]; then
     need objdump
     glibc_needed="$(objdump -T "$binary" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/^GLIBC_//' | sort -Vu | tail -n 1)"
     [ -n "$glibc_needed" ] || die "found no glibc symbol versions in $binary"

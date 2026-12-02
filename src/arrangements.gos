@@ -96,7 +96,7 @@ pub fn named(text: String, d: Defaults) -> Option<Vec<Named>> {
         let spec = spec.trim()
         if name.is_empty() || out.any(|n| n.name.to_lowercase() == name.to_lowercase()) { return None }
         parse(spec, d)?
-        out.push(Named { name: name, spec: spec })
+        out.push(Named { name, spec })
     }
     Some(out)
 }
@@ -110,7 +110,7 @@ pub fn text_of(list: Vec<Named>) -> String {
 /// name, ignoring case.
 pub fn with_named(list: Vec<Named>, name: String, spec: String) -> Vec<Named> {
     let mut out = list.filter(|n| n.name.to_lowercase() != name.trim().to_lowercase())
-    out.push(Named { name: name.trim(), spec: spec })
+    out.push(Named { name: name.trim(), spec })
     out
 }
 

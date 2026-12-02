@@ -2,20 +2,20 @@
 // on, by a built-in arrangement or one the user named, and laid out again as
 // windows open and close while Keep Windows Tiled is on.
 
-use std::errors
-
-use gui
-use gui::{Command, Effect}
-use gui::dialogs::request
-use gui::widgets::menus
-use gui::widgets::menus::MenuItem
-use windowing
-
-use arrangements
-use model
-use model::{Model, Tiling}
-use settings
-use settings::Settings
+use {
+    std::errors
+    gui
+    gui::{Command, Effect}
+    gui::dialogs::request
+    gui::widgets::menus
+    gui::widgets::menus::MenuItem
+    windowing
+    arrangements
+    model
+    model::{Model, Tiling}
+    settings
+    settings::Settings
+}
 
 pub const GRID: String = "window.tile"
 pub const MAIN: String = "window.tile-main"
@@ -115,7 +115,7 @@ pub fn tile(m: &mut Model, spec: String, from: String) {
         return
     }
     if arrangements::parse(spec, settings::tile_defaults(m.settings)).is_none() { return }
-    m.tiling = Tiling { spec: spec, main: from }
+    m.tiling = Tiling { spec, main: from }
     arrange(m)
 }
 

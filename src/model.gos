@@ -3,27 +3,27 @@
 // operation queues the effects that keep titles and focus in step. Closing
 // what still runs a program's job asks first.
 
-use std::{env, errors, fs, path, time}
-use std::encoding::json
-
-use gui
-use gui::Effect
-use gui::dialogs::request
-use gui::services
-use gui::terminal::{Options, Span, Terminal}
-use gui::widgets::find::FindBar
-
-use alerts
-use encodings
-use info
-use panes
-use private
-use panes::Layout
-use processes
-use schemes
-use sessions
-use settings
-use settings::Settings
+use {
+    std::{env, errors, fs, path, time}
+    std::encoding::json
+    gui
+    gui::Effect
+    gui::dialogs::request
+    gui::services
+    gui::terminal::{Options, Span, Terminal}
+    gui::widgets::find::FindBar
+    alerts
+    encodings
+    info
+    panes
+    private
+    panes::Layout
+    processes
+    schemes
+    sessions
+    settings
+    settings::Settings
+}
 
 /// One tab: a terminal and what the window says about it.
 #[derive(PartialEq)]
@@ -42,6 +42,11 @@ pub struct Tab {
     /// The link under the pointer when it last pressed on the terminal, or
     /// empty, which the context menu's link entries act on.
     pub link: String
+    /// The terminal has keyboard focus, so Copy acts on it rather than on a
+    /// text field such as the find bar.
+    pub focused: bool = false
+    /// Text on the terminal's screen is selected.
+    pub selected: bool = false
     /// The program rang the bell or sent a notification while the tab was
     /// not in front of the user; the tab strip marks it until it is.
     pub attention: bool
@@ -207,7 +212,7 @@ impl Window {
 
 /// A window `key` with no tabs yet.
 pub fn window(key: String) -> Window {
-    Window { key: key, tabs: #[], active: "", previous: "", fullscreen: false, zoom: 0.0, focused: true, find: FindBar::new(f"find-{key}"), palette: false, recent: false, sessions: false, processes: false, private: false, layouts: Map::new(), pane_focus: Map::new() }
+    Window { key, tabs: #[], active: "", previous: "", fullscreen: false, zoom: 0.0, focused: true, find: FindBar::new(f"find-{key}"), palette: false, recent: false, sessions: false, processes: false, private: false, layouts: {}, pane_focus: {} }
 }
 
 /// The match the last search selected, and the tab it is in.
@@ -309,7 +314,7 @@ pub fn new(s: Settings) -> Model {
         next: 1
         found: None
         user_schemes: #[]
-        shortcuts: Map::new()
+        shortcuts: {}
         fonts: None
         settings_window: ""
         held_paste: None
@@ -326,7 +331,7 @@ pub fn new(s: Settings) -> Model {
         recent_dirs: #[]
         recent_sessions: #[]
         monitor: Monitor { sort: (s.process_sort, s.process_order == "ascending"), signal: 15, ..Monitor::default() }
-        watches: Map::new()
+        watches: {}
         watched_records: ""
         tiling: Tiling::default()
     }
@@ -416,7 +421,7 @@ fn start(m: &mut Model, command: gui::terminal::Command, group: String, private:
     }
     let key = f"tab-{m.next}"
     m.next += 1
-    Ok(Tab { key: key, terminal: terminal, title: "", name: program_name(command.program), encoding: s.encoding, pinned: false, link: "", attention: false, fixed_title: "", hold: false, group: group, job: "", cwd: "", private: private, agent_since: if sessions::is_agent(program_name(command.program)) { time::unix_ms() - sessions::START_SLACK_MS } else { 0 }, job_since: 0, session: sessions::Session::default(), reported: alerts::Reported::default() })
+    Ok(Tab { key, terminal, title: "", name: program_name(command.program), encoding: s.encoding, pinned: false, link: "", attention: false, fixed_title: "", hold: false, group, job: "", cwd: "", private, agent_since: if sessions::is_agent(program_name(command.program)) { time::unix_ms() - sessions::START_SLACK_MS } else { 0 }, job_since: 0, session: sessions::Session::default(), reported: alerts::Reported::default() })
 }
 
 /// `dir` with the home folder written as `~`.
@@ -461,7 +466,7 @@ pub fn open_window(m: &mut Model, command: gui::terminal::Command, private: bool
     m.windows.push(opened)
     let w = m.windows.len() - 1
     let width, height = window_size(m.settings, m.settings.font_size)
-    gui::perform(Effect::OpenWindow { key: key, title: info::NAME, width: width, height: height })
+    gui::perform(Effect::OpenWindow { key, title: info::NAME, width, height })
     if let Err(why) = open_tab(m, w, command) {
         let _ = m.windows.remove(w)
         gui::perform(Effect::CloseWindow(key))
@@ -630,7 +635,7 @@ pub fn detach_tab(m: &mut Model, from: i64, key: String, at: Option<(i64, i64)>)
     let to = m.windows.len() - 1
     m.windows[to].zoom = m.windows[from].zoom
     let width, height = window_size(m.settings, font_size(*m, to))
-    gui::perform(Effect::OpenWindow { key: fresh, title: info::NAME, width: width, height: height })
+    gui::perform(Effect::OpenWindow { key: fresh, title: info::NAME, width, height })
     if let Some((x, y)) = at { gui::perform(Effect::SetWindowPosition(fresh, x, y)) }
     transfer_tab(m, from, key, to, 0)
 }
@@ -713,7 +718,7 @@ pub fn live_session(tab: Tab, agent: String) -> Option<sessions::Live> {
     let registered = sessions::live(agent)
     if registered.is_empty() { return None }
     let Ok(shot) = tab.terminal.snapshot() else { return None }
-    let mut parents = Map::new()
+    let mut parents = {}
     for p in processes::sample().processes { parents[p.pid] = p.parent }
     registered.iter().find(|l| descends(l.pid, shot.pid, parents))
 }
@@ -1029,7 +1034,7 @@ mod tests {
     use settings::Settings
 
     fn agent_tab(name: String, job: String, dir: String, private: bool) -> super::Tab {
-        super::Tab { key: "tab-1", terminal: gui::terminal::Terminal { id: 0 }, title: "", name: name, encoding: "", pinned: false, link: "", attention: false, fixed_title: "", hold: false, group: "", job: job, cwd: dir, private: private, agent_since: 1, job_since: 0, session: sessions::Session::default(), reported: alerts::Reported::default() }
+        super::Tab { key: "tab-1", terminal: gui::terminal::Terminal { id: 0 }, title: "", name, encoding: "", pinned: false, link: "", attention: false, fixed_title: "", hold: false, group: "", job, cwd: dir, private, agent_since: 1, job_since: 0, session: sessions::Session::default(), reported: alerts::Reported::default() }
     }
 
     #[test]

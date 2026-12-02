@@ -3,24 +3,24 @@
 // and edited in the Settings window. Only values that differ from the
 // defaults are stored, so the defaults keep following the desktop.
 
-use std::{env, errors, fs, os, path, process}
-
-use gui
-use gui::Command
-use gui::dialogs::request
-use gui::dialogs::request::{PreferenceField, PreferenceKind, PreferencePage}
-use gui::input::Shortcut
-use gui::services
-use gui::terminal::{ViewOptions, WORD_CHARS}
-use windowing
-
-use arrangements
-use encodings
-use info
-use input_method
-use processes
-use schemes
-use shortcuts
+use {
+    std::{env, errors, fs, os, path, process}
+    gui
+    gui::Command
+    gui::dialogs::request
+    gui::dialogs::request::{PreferenceField, PreferenceKind, PreferencePage}
+    gui::input::Shortcut
+    gui::services
+    gui::terminal::{ViewOptions, WORD_CHARS}
+    windowing
+    arrangements
+    encodings
+    info
+    input_method
+    processes
+    schemes
+    shortcuts
+}
 
 // The layout of the stored settings; a change of meaning bumps it. Format 2
 // names the color scheme `scheme`, where format 1 named the light or dark
@@ -245,7 +245,7 @@ pub fn load() -> Result<Settings, errors::Error> {
 /// Stores the values of `s` that differ from the defaults.
 pub fn save(s: Settings) -> Result<(), errors::Error> {
     let d = values(defaults())
-    let mut stored = services::Settings { version: FORMAT, values: Map::new() }
+    let mut stored = services::Settings { version: FORMAT, values: {} }
     for (key, value) in values(s) {
         if !d.any(|kv| kv.0 == key && kv.1 == value) { stored.set(key, value) }
     }
@@ -395,7 +395,7 @@ pub fn view_options(s: Settings) -> ViewOptions {
 }
 
 fn field(key: String, label: String, kind: PreferenceKind, value: String, default: String, help: String) -> PreferenceField {
-    PreferenceField { key: key, label: label, kind: kind, value: value, default: default, help: help }
+    PreferenceField { key, label, kind, value, default, help }
 }
 
 fn toggle(key: String, label: String, value: bool, default: bool, help: String) -> PreferenceField {
@@ -549,7 +549,7 @@ fn shortcut_fields(registry: Vec<Command>, chosen: Map<String, Vec<String>>) -> 
 /// The shortcut choices a Settings answer makes: each command whose chords
 /// differ from its defaults, with its chords.
 pub fn chosen_shortcuts(values: Map<String, String>, registry: Vec<Command>) -> Map<String, Vec<String>> {
-    let mut out: Map<String, Vec<String>> = Map::new()
+    let mut out: Map<String, Vec<String>> = {}
     for c in registry {
         let Some(text) = values.get(f"key:{c.id}") else { continue }
         let chords = shortcuts::chords(text)
@@ -722,7 +722,7 @@ mod tests {
     #[test]
     fn stored_values_read_back_as_the_same_settings() {
         let s = Settings { shell: "/bin/zsh -l", directory: "/tmp", encoding: "KOI8-R", font: "Mono", font_size: 12.5, font_weight: 300, ligatures: false, font_features: "ss01 cv01=2", font_variations: "wdth=90", bold_font: "Bold Mono", bold_weight: 800, italic_font: "Script Mono", bold_italic_font: "Script Mono", scrollback: 9000, scheme: "user:night", new_tabs: "configured", clipboard_write: false, editor: "vim +{line} {path}", cursor: "bar", scrollbar: "always", tab_bar: "always", bell: "flash", restore: true, columns: 120, rows: 40, drop_down_position: "left", drop_down_width: 30, drop_down_height: 80, alerts: false, alert_after: 45, status_bar: true, status_every: 3600, process_sort: "memory", process_order: "ascending", ..Settings::default() }
-        let mut map: Map<String, String> = Map::new()
+        let mut map: Map<String, String> = {}
         for (k, v) in super::values(s) { map[k] = v }
         assert_eq(super::with_values(Settings::default(), map), s)
     }
