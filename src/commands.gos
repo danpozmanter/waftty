@@ -3,19 +3,19 @@
 // and Windows waftty's shortcuts sit on Ctrl+Shift, as in other desktop
 // terminals; on macOS they sit on Command, which programs never read.
 
-use std::path
-
-use gui
-use gui::Command
-use gui::widgets::menus
-use gui::widgets::menus::{Menu, MenuItem}
-
-use encodings
-use model
-use model::Model
-use shortcuts
-use signals
-use tiling
+use {
+    std::path
+    gui
+    gui::Command
+    gui::widgets::menus
+    gui::widgets::menus::{Menu, MenuItem}
+    encodings
+    model
+    model::Model
+    shortcuts
+    signals
+    tiling
+}
 
 pub const NEW_TAB: String = "file.new-tab"
 pub const NEW_WINDOW: String = "file.new-window"
@@ -243,9 +243,13 @@ pub fn registry(m: Model, key: String) -> Vec<Command> {
     let searchable = has_tab && !window.find.query.is_empty()
     let encoding = match current { Some(t) => t.encoding, None => "" }
     let link = match current { Some(t) => t.link, None => "" }
+    // Copy has something to take: the focused terminal's selection or the
+    // link a right click was on, or a text field's selection, which the field
+    // itself judges.
+    let copyable = match current { Some(t) => !t.focused || t.selected || !t.link.is_empty(), None => true }
     let mut close_window = Command::new(CLOSE_WINDOW, "Close Window").category("File")
     if mac { close_window = close_window.key("Cmd+Shift+W") }
-    let mut copy = Command::new(COPY, "Copy").key(chord("Ctrl+Shift+C", "Cmd+C")).category("Edit")
+    let mut copy = Command::new(COPY, "Copy").key(chord("Ctrl+Shift+C", "Cmd+C")).category("Edit").enabled(copyable)
     let mut paste = Command::new(PASTE, "Paste").key(chord("Ctrl+Shift+V", "Cmd+V")).category("Edit")
     let mut select_all = Command::new(SELECT_ALL, "Select All").key(chord("Ctrl+Shift+A", "Cmd+A")).category("Edit")
     // The plain chords remain for text fields, such as the find bar's; the
@@ -511,7 +515,7 @@ mod tests {
     fn every_command_can_be_given_another_chord() {
         let m = model::new(Settings::default())
         let registry = super::registry(m, "main")
-        let mut chosen: Map<String, Vec<String>> = Map::new()
+        let mut chosen: Map<String, Vec<String>> = {}
         for c in registry { chosen[c.id] = #["Ctrl+Shift+F7"] }
         let applied = super::registry(model::Model { shortcuts: chosen, ..m }, "main")
         let given = applied[0].shortcuts.map(shortcuts::spelled)
@@ -528,7 +532,7 @@ mod tests {
     #[test]
     fn every_default_chord_is_one_a_terminal_can_give_up() {
         let registry = super::registry(model::new(Settings::default()), "main")
-        let mut chosen: Map<String, Vec<String>> = Map::new()
+        let mut chosen: Map<String, Vec<String>> = {}
         for c in registry {
             let chords = c.shortcuts.map(shortcuts::spelled).filter(|chord| chord != "Ctrl+C" && chord != "Ctrl+V" && chord != "Ctrl+A")
             if !chords.is_empty() { chosen[c.id] = chords }

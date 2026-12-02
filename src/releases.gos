@@ -1,13 +1,7 @@
 // Check for Updates: the session's worker asks GitHub for the latest release
 // and answers with `UiMsg::WorkFinished(OWNER, ..)`, which `answer` reads.
 
-use std::encoding::json
-
-use gui
-use gui::Effect
-use gui::services::work::{Operation, Outcome, Work}
-
-use info
+use {std::encoding::json, gui, gui::Effect, gui::services::work::{Operation, Outcome, Work}, info}
 
 /// The work owner a check's answer arrives under.
 pub const OWNER: String = "releases"
@@ -56,7 +50,7 @@ pub fn judge(body: String, current: String) -> Release {
     let version = tag.trim_start_matches("v")
     if !newer(version, current) { return Release::Current }
     let page = doc.get("html_url").and_then(|u| u.as_str()).unwrap_or(f"https://github.com/danpozmanter/waftty/releases/tag/{tag}")
-    Release::Newer { version: version, page: page }
+    Release::Newer { version, page }
 }
 
 /// Whether version `candidate` comes after `current`, part by part.

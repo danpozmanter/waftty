@@ -2,23 +2,23 @@
 // active tab's terminal, with a tab strip joined between them as the
 // settings ask, and the find bar under the terminal while it is open.
 
-use std::{fs, process}
-
-use gui
-use gui::{Axis, Color, Edge, TabItem, ThemeOverride, Widget}
-use gui::text::layout::TextAlign
-use gui::widgets::collections::{Collection, Column, Row}
-
-use clock
-use commands
-use drop_down
-use model
-use model::Model
-use panes::Layout
-use processes
-use sessions
-use settings
-use signals
+use {
+    std::{fs, process}
+    gui
+    gui::{Axis, Color, Edge, TabItem, ThemeOverride, Widget}
+    gui::text::layout::TextAlign
+    gui::widgets::collections::{Collection, Column, Row}
+    clock
+    commands
+    drop_down
+    model
+    model::Model
+    panes::Layout
+    processes
+    sessions
+    settings
+    signals
+}
 
 /// The main window.
 pub fn main(m: Model) -> Widget {
@@ -43,7 +43,7 @@ pub fn window(m: Model, key: String) -> Widget {
             let attention = win.members(t.key).any(|k| win.tabs.any(|p| p.key == k && p.attention))
             TabItem::new(t.key, shown.label()).pinned(t.pinned).attention(attention).tooltip(tooltip(shown))
         })
-        let mut pages = Map::new()
+        let mut pages = {}
         for t in tabs { pages[t.key] = if t.key == leader { terminal } else { page(m, w, t.key) } }
         Widget::joined_tab_pages(win.strip_id(), model::TAB_WORKSPACE, items, leader, pages).grow(1)
     } else {

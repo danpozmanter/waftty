@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.7 - Gossamer 0.87.2
+
+- The right-click menu scrolls when it is taller than the window, so the quick terminal reaches all of its entries.
+- Copy is greyed out when there is nothing selected and no link under the click.
+- `install.sh` installs again on systems with a glibc newer than 2.35; only release packages keep that floor.
+- Emoji and scripts added to Unicode since 15.1 order, break, and shape correctly.
+- Builds on windowing-gos 0.4.6, gui-engine-gos 0.8.0, and gui-gos 0.6.0. Requires Gossamer 0.87.2.
+
 ## 0.9.6 - Fixing copy/clipboard bug
 
 - Copy in the right-click menu, with nothing selected, copies the link or path under the click instead of nothing.

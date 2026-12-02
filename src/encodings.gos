@@ -19,11 +19,11 @@ pub struct Group {
 }
 
 fn set(label: String, name: String) -> Charset {
-    Charset { label: label, name: name }
+    Charset { label, name }
 }
 
 fn group(title: String, charsets: Vec<Charset>) -> Group {
-    Group { title: title, charsets: charsets }
+    Group { title, charsets }
 }
 
 /// Every non-Unicode character set, by script or region.

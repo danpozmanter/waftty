@@ -3,9 +3,7 @@
 // A shell writes them when its prompt is set up to, as most shell
 // integration scripts do.
 
-use std::errors
-
-use gui::terminal::{Span, Terminal, Zone, ZoneKind}
+use {std::errors, gui::terminal::{Span, Terminal, Zone, ZoneKind}}
 
 /// The buffer rows prompts start on, oldest first.
 pub fn rows(zones: Vec<Zone>) -> Vec<i64> {
@@ -69,7 +67,7 @@ mod tests {
     use gui::terminal::{Cell, Zone, ZoneKind}
 
     fn zone(kind: ZoneKind, from: i64, to: i64) -> Zone {
-        Zone { kind: kind, start: Cell { row: from, col: 0 }, end: Cell { row: to, col: 4 } }
+        Zone { kind, start: Cell { row: from, col: 0 }, end: Cell { row: to, col: 4 } }
     }
 
     #[test]

@@ -2,10 +2,7 @@
 // the CPU, memory and storage each uses. Processes and the status bar show
 // them; samples are taken only while one of those is open.
 
-use std::{errors, process, time}
-use std::encoding::json
-
-use waftty_system
+use {std::{errors, process, time}, std::encoding::json, waftty_system}
 
 /// How often the processes are sampled while shown, in milliseconds.
 pub const INTERVAL_MS: i64 = 2_000
@@ -102,9 +99,9 @@ pub fn signal(pid: i64, signum: i64) -> Result<(), errors::Error> {
 /// named for its tab by `tab_of` (a pid to the label of the tab whose shell
 /// it is, if it is one).
 pub fn rows(before: Option<Sample>, now: Sample, tab_of: Map<i64, String>) -> Vec<Row> {
-    let mut parents = Map::new()
+    let mut parents = {}
     for p in now.processes { parents[p.pid] = p.parent }
-    let mut earlier = Map::new()
+    let mut earlier = {}
     let mut span = 0
     if let Some(b) = before {
         span = now.at.duration_since(b.at).as_nanos()
@@ -120,7 +117,7 @@ pub fn rows(before: Option<Sample>, now: Sample, tab_of: Map<i64, String>) -> Ve
         }
         let cpu = per_second(prior.and_then(|o| o.cpu_ns), p.cpu_ns).map(|ns| ns * 100.0 / 1_000_000_000.0)
         Row {
-            pid: p.pid, parent: p.parent, name: p.name, tab: tab_for(p.pid, parents, tab_of), cpu: cpu, memory: p.memory
+            pid: p.pid, parent: p.parent, name: p.name, tab: tab_for(p.pid, parents, tab_of), cpu, memory: p.memory
             read: per_second(prior.and_then(|o| o.disk_read), p.disk_read), written: per_second(prior.and_then(|o| o.disk_written), p.disk_written)
             counts_disk: p.disk_read.is_some() || p.disk_written.is_some()
         }
@@ -240,7 +237,7 @@ mod tests {
     use super::{ProcessSample, Row, Sample, Totals}
 
     fn process(pid: i64, parent: i64, name: String, cpu_ns: i64, memory: i64, read: i64) -> ProcessSample {
-        ProcessSample { pid: pid, parent: parent, name: name, cpu_ns: Some(cpu_ns), memory: Some(memory), disk_read: Some(read), disk_written: Some(0) }
+        ProcessSample { pid, parent, name, cpu_ns: Some(cpu_ns), memory: Some(memory), disk_read: Some(read), disk_written: Some(0) }
     }
 
     #[test]
@@ -263,7 +260,7 @@ mod tests {
         let hidden = ProcessSample { pid: 2, parent: 1, name: "top", ..ProcessSample::default() }
         let before = Sample { at: start, processes: #[process(1, 0, "waftty", 0, 100, 0), hidden] }
         let now = Sample { at: start + time::Duration::from_secs(1), processes: #[process(1, 0, "waftty", 0, 100, 0), hidden] }
-        let rows = super::rows(Some(before), now, Map::new())
+        let rows = super::rows(Some(before), now, {})
         assert_eq(rows.map(|r| r.name), #["waftty", "top"])
         assert_eq(rows.map(|r| r.cpu), #[Some(0.0), None])
         assert_eq(rows.map(|r| super::memory_text(r.memory)), #["100 B", "\u{2013}"])
@@ -273,7 +270,7 @@ mod tests {
     #[test]
     fn a_first_sample_has_no_rates_yet() {
         let now = Sample { at: time::Instant::now(), processes: #[process(1, 0, "waftty", 9, 100, 3)] }
-        let rows = super::rows(None, now, Map::new())
+        let rows = super::rows(None, now, {})
         assert_eq(rows.map(|r| r.cpu), #[None])
         assert_eq(super::status_text(super::totals(rows)), "CPU \u{2013} \u{b7} Memory 100 B \u{b7} Disk \u{2013} read, \u{2013} written \u{b7} 0 subprocesses")
     }

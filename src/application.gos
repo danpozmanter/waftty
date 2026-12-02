@@ -1,24 +1,24 @@
 // The application: its model, update and view, and the windows' settings.
 
-use std::{env, errors}
-
-use gui
-use gui::terminal::Command
-
-use commands
-use drop_down
-use icon
-use info
-use model
-use model::Model
-use recent
-use schemes
-use sessions
-use settings
-use settings::Settings
-use shortcuts
-use update
-use view
+use {
+    std::{env, errors}
+    gui
+    gui::terminal::Command
+    commands
+    drop_down
+    icon
+    info
+    model
+    model::Model
+    recent
+    schemes
+    sessions
+    settings
+    settings::Settings
+    shortcuts
+    update
+    view
+}
 
 /// What the command line asked of the first tab besides its program.
 #[derive(Debug, Default, PartialEq)]

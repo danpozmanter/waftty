@@ -3,13 +3,14 @@
 // runs over the active tab's whole buffer, history included, highlights
 // each match and selects the chosen one.
 
-use gui
-use gui::{Effect, UiMsg}
-use gui::terminal::Span
-use gui::widgets::find::FindRequest
-
-use model
-use model::{Found, Model}
+use {
+    gui
+    gui::{Effect, UiMsg}
+    gui::terminal::Span
+    gui::widgets::find::FindRequest
+    model
+    model::{Found, Model}
+}
 
 /// Which match a search selects.
 #[derive(Debug, PartialEq, Eq)]
@@ -156,7 +157,7 @@ mod tests {
     use super::Step
 
     fn span(row: i64, col: i64) -> Span {
-        Span { start: Cell { row: row, col: col }, end: Cell { row: row, col: col + 3 } }
+        Span { start: Cell { row, col }, end: Cell { row, col: col + 3 } }
     }
 
     #[test]

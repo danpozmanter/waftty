@@ -2,22 +2,22 @@
 // or with `-e program [args...]` that program in the first one. `--fixture`
 // runs the scripted journey the checks use instead of opening a window.
 
-use std::{env, errors, process}
-
-use windowing::system
-
-use application
-use application::FirstTab
-use cli
-use console
-use fixture
-use info
-use input_method
-use model
-use portable
-use settings
-use settings::Settings
-use shell_integration
+use {
+    std::{env, errors, process}
+    windowing::system
+    application
+    application::FirstTab
+    cli
+    console
+    fixture
+    info
+    input_method
+    model
+    portable
+    settings
+    settings::Settings
+    shell_integration
+}
 
 fn main() -> Result<(), errors::Error> {
     let invoked = cli::invocation(env::args())

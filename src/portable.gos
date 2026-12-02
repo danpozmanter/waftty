@@ -2,9 +2,7 @@
 // shortcuts and caches, so an unpacked folder carries them wherever it goes
 // and nothing is written to the user's profile.
 
-use std::{env, fs, path}
-
-use gui::services
+use {std::{env, fs, path}, gui::services}
 
 /// Keeps every setting under the `user` folder beside waftty when that
 /// folder exists; answers the folder.

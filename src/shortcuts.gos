@@ -3,14 +3,14 @@
 // leaves a command without one. What cannot work is reported, not dropped
 // in silence.
 
-use std::{errors, fs, path}
-use std::encoding::{json, toml}
-
-use gui::Command
-use gui::input::Shortcut
-use gui::services
-
-use info
+use {
+    std::{errors, fs, path}
+    std::encoding::{json, toml}
+    gui::Command
+    gui::input::Shortcut
+    gui::services
+    info
+}
 
 /// Where the shortcuts are read from.
 pub fn file() -> String {
@@ -20,7 +20,7 @@ pub fn file() -> String {
 /// The chords `text` (a `shortcuts.toml`) sets, by command id.
 pub fn parse(text: String) -> Result<Map<String, Vec<String>>, errors::Error> {
     let value = json::parse(toml::to_json_text(text)?)?
-    let mut out: Map<String, Vec<String>> = Map::new()
+    let mut out: Map<String, Vec<String>> = {}
     for id in json::keys(value).unwrap_or(#[]) {
         let Some(set) = json::get(value, id) else { continue }
         if let Some(one) = json::as_str(set) {
@@ -44,7 +44,7 @@ pub fn parse(text: String) -> Result<Map<String, Vec<String>>, errors::Error> {
 /// The shortcuts in the configuration directory, or none when there is no
 /// file; a file that does not read is the reason.
 pub fn load() -> Result<Map<String, Vec<String>>, errors::Error> {
-    let Ok(text) = fs::read_to_string(file()) else { return Ok(Map::new()) }
+    let Ok(text) = fs::read_to_string(file()) else { return Ok({}) }
     parse(text).map_err(|why| errors::wrap(why, f"reading {file()}"))
 }
 
@@ -154,7 +154,7 @@ pub fn problems(chosen: Map<String, Vec<String>>, registry: Vec<Command>) -> Vec
     }
     // A chord set for two commands of one scope runs only one of them; a
     // scoped command takes its chord only while its widget has focus.
-    let mut seen: Map<(String, String), String> = Map::new()
+    let mut seen: Map<(String, String), String> = {}
     for c in apply(registry, chosen) {
         for chord in c.shortcuts.map(spelled) {
             match seen.get((c.scope, chord)) {
@@ -228,9 +228,9 @@ mod tests {
     #[test]
     fn a_scoped_command_shares_a_chord_only_with_commands_outside_its_scope() {
         let apart = #[Command::new("terminal.find-close", "Close Find").key("Escape"), Command::new("view.close-command-palette", "Close Command Palette").key("Escape").in_scope("command-palette")]
-        assert_eq(super::problems(Map::new(), apart), #[])
+        assert_eq(super::problems({}, apart), #[])
         let together = #[Command::new("a", "A").key("Escape").in_scope("p"), Command::new("b", "B").key("Escape").in_scope("p")]
-        let found = super::problems(Map::new(), together)
+        let found = super::problems({}, together)
         assert_eq(found.len(), 1, f"{found}")
         assert(found[0].ends_with("is set for both A and B"))
     }

@@ -2,22 +2,22 @@
 // menu's commands, by their shortcuts where they have one, and checks what
 // the windows show.
 
-use std::{env, errors, fs, runtime}
-
-use gui
-use gui::Outcome
-use gui::services
-use gui::services::clipboard
-use gui::terminal::Command
-use gui::widgets::menus
-use windowing::{Key, Mods}
-
-use application
-use commands
-use model
-use sessions
-use settings::Settings
-use tiling
+use {
+    std::{env, errors, fs, runtime}
+    gui
+    gui::Outcome
+    gui::services
+    gui::services::clipboard
+    gui::terminal::Command
+    gui::widgets::menus
+    windowing::{Key, Mods}
+    application
+    commands
+    model
+    sessions
+    settings::Settings
+    tiling
+}
 
 // The agent stand-in is a copy of a shell that runs under the copy's name.
 // macOS's /bin/sh is a shim that runs another shell in its place.
@@ -678,12 +678,27 @@ pub fn journey() -> Result<(), errors::Error> {
         s.flush()?
         require(clipboard::text() == wanted, f"Copy with nothing selected copied {clipboard::text()}, not {wanted}")?
     }
+    // Off any link, with nothing selected, Copy has nothing to take.
+    let copy_disabled = |s: &mut gui::Session, x: i64, y: i64| -> Result<bool, errors::Error> {
+        s.right_click_at(x, y)?
+        s.flush()?
+        let Some(copy) = s.semantics(0).find_role(gui::Role::MenuItem).find(|n| n.name == "Copy") else { return Err(errors::new(f"the terminal's menu lacks Copy:\n{s.semantics(0).dump()}")) }
+        s.press(Key::Escape, Mods::default())?
+        s.flush()?
+        Ok(copy.disabled)
+    }
+    s.click_at(bx, by)?
+    s.flush()?
+    require(copy_disabled(&mut s, bx, by)?, "the menu offered Copy with nothing selected and no link")?
+    shortcut(&mut s, commands::SELECT_ALL)?
+    s.flush()?
+    require(!copy_disabled(&mut s, bx, by)?, "the menu greyed Copy out over a selection")?
     s.press(Key::F10, Mods { shift: true, ..Mods::default() })?
     s.flush()?
     require(entry_line(s.semantics(0).dump(), "Open Link").is_empty(), "a menu opened from the keyboard offers to open a link")?
     s.press(Key::Escape, Mods::default())?
     s.flush()?
-    println("links: the pointer showed a hand over a printed URL; a right click on it offered Open Link and Copy Link, and on an email address Copy Email Address too; each copied what it names, and Copy with nothing selected copied the link")
+    println("links: the pointer showed a hand over a printed URL; a right click on it offered Open Link and Copy Link, and on an email address Copy Email Address too; each copied what it names; Copy with nothing selected copied the link, and was greyed out off any link")
 
     shortcut(&mut s, commands::NEW_WINDOW)?
     s.flush()?
