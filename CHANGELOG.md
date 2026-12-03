@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.8 - Tabs outlive an out-of-memory program
+
+- A program running out of memory in a tab no longer closes waftty when a KDE shortcut or launcher started it.
+- Builds on windowing-gos 0.4.7, gui-engine-gos 0.8.0, and gui-gos 0.6.0. Requires Gossamer 0.87.2.
+
 ## 0.9.7 - Gossamer 0.87.2
 
 - The right-click menu scrolls when it is taller than the window, so the quick terminal reaches all of its entries.
