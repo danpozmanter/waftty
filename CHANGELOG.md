@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.9 - Gossamer 0.87.3
+
+- Builds on windowing-gos 0.4.7, gui-engine-gos 0.8.0, and gui-gos 0.6.0. Requires Gossamer 0.87.3.
+
 ## 0.9.8 - Tabs outlive an out-of-memory program
 
 - A program running out of memory in a tab no longer closes waftty when a KDE shortcut or launcher started it.
