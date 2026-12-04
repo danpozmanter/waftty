@@ -87,7 +87,7 @@ Open a private window or tab to work in a temporary directory or run dangerous c
 
 ### Shell-Aware and Agent-Ready
 
-Jump between command prompts, select command output, and get alerted when a long command finishes or a coding agent such as Codex, Claude Code, pi or mini-swe-agent needs you.
+Jump between command prompts, select command output, and get alerted when a long command finishes or a coding agent such as Codex, Claude Code, pi or mini-swe-agent needs you. Activity shows every tab waiting on you, working or done, and scripts drive waftty with `waftty run`, `wait` and `capture`.
 
 </div>
 

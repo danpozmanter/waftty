@@ -3,11 +3,12 @@
 // settings ask, and the find bar under the terminal while it is open.
 
 use {
-    std::{fs, process}
+    std::{fs, process, time}
     gui
     gui::{Axis, Color, Edge, TabItem, ThemeOverride, Widget}
     gui::text::layout::TextAlign
     gui::widgets::collections::{Collection, Column, Row}
+    activity
     clock
     commands
     drop_down
@@ -65,6 +66,7 @@ pub fn window(m: Model, key: String) -> Widget {
     if win.recent { content = Widget::stack(#[content, hanging(recent(m, w), menu_bar)]) }
     if win.sessions { content = Widget::stack(#[content, hanging(sessions(m, w), menu_bar)]) }
     if win.processes { content = Widget::stack(#[content, processes_panel(m, w).width(840).margin_sides(0, if menu_bar { 36 } else { 8 }, 0, 8).align(0.5, 0.0).pass_through()]) }
+    if win.activity { content = Widget::stack(#[content, activity_panel(m, w).width(640).margin_sides(0, if menu_bar { 36 } else { 8 }, 0, 8).align(0.5, 0.0).pass_through()]) }
     if m.drop_down && win.key == "main" { edged(content.grow(1), drop_down::position(m.settings, m.quick_position)) } else { content }
 }
 
@@ -126,6 +128,30 @@ fn processes_panel(m: Model, w: i64) -> Widget {
     // The table takes the height the heading and buttons leave, so the
     // buttons stay in a short window.
     Widget::card(Widget::column(#[Widget::heading("Processes"), Widget::collection(table).grow(1), Widget::row(actions, 8)], 8))
+}
+
+// Activity for window `w`: every pane, in every window, grouped by what it
+// is doing, the longest in its state first. Enter or a double click shows
+// the chosen pane.
+fn activity_panel(m: Model, w: i64) -> Widget {
+    let key = m.windows[w].key
+    let now = time::unix_ms()
+    let mut seen = #[]
+    for (_, s) in m.activity { seen.push(s) }
+    let listed = activity::ordered(seen)
+    let fixed = |column: String, title: String, width: i64| Column { sortable: false, ..Column::new(column, title, width) }
+    let columns = #[fixed("state", "State", 130), fixed("pane", "Tab", 380), Column { align: TextAlign::End, ..fixed("for", "For", 90) }]
+    let table = Collection::new(commands::activity_table(key), listed.len(), |i| {
+        let s = listed[i]
+        let named = if s.pane.label.is_empty() { s.pane.name } else { f"{s.pane.label} \u{b7} {s.pane.name}" }
+        let state = match s.pane.exit {
+            Some(code) => f"Exited {code}"
+            None => activity::state_text(s.pane.state)
+        }
+        Row { cells: #[state, named, activity::for_text(s, now)], ..Row::new(s.pane.pane, named) }
+    }).columns(columns).revision(m.activity_revision, #[]).rows(12).label("Activity").empty_text("No tabs")
+    let actions = Widget::row(#[Widget::muted("Enter shows the tab"), Widget::stretch(), Widget::button(commands::activity_close(key), "Close")], 8)
+    Widget::card(Widget::column(#[Widget::heading("Activity"), Widget::collection(table).grow(1), actions], 8))
 }
 
 // Recent Sessions for window `w`: the agent sessions tabs ran, latest first,

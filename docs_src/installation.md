@@ -122,7 +122,7 @@ packages, make the folder yourself:
 
 ## Building from Source
 
-waftty needs [Gossamer](https://github.com/gossamer-lang/gossamer) 0.87.3 or
+waftty needs [Gossamer](https://github.com/gossamer-lang/gossamer) 0.87.4 or
 newer, Rust 1.95.0 through rustup (`rustup toolchain install 1.95.0`), and
 LLVM for native builds. The GUI libraries are expected beside the checkout at
 `../goose-libs`.
@@ -171,7 +171,10 @@ pkg install bash cmake ninja pkgconf python3 llvm22 libX11 libXext libXrandr \
 
 ```text
 waftty [--version] [--help] [-e program [args...]]
+waftty run|wait|capture|send|list|events|focus|close ...
 ```
+
+The second form drives a running waftty; see [Scripting](guide.md#scripting).
 
 `-e` runs a program in the first tab instead of your shell. Every argument
 after it belongs to the program, so `waftty -e git --version` runs

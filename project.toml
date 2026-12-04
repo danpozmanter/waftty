@@ -1,7 +1,7 @@
 [project]
 id = "dev.gossamer/waftty"
-version = "0.9.9"
-gossamer-version = "^v0.87.3"
+version = "0.10.0"
+gossamer-version = "^v0.87.4"
 # A GUI application: Windows opens no console window beside it.
 windows-subsystem = "windows"
 authors = ["Dan Pozmanter"]

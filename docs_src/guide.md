@@ -41,6 +41,7 @@ the menu bar, except on macOS, where the menus sit in the system menu bar.
 | Recent Directories | ++ctrl+shift+r++ | ++cmd+shift+r++ |
 | Recent Sessions | ++ctrl+shift+period++ | ++cmd+shift+period++ |
 | Processes | ++ctrl+shift+backslash++ | ++cmd+shift+backslash++ |
+| Activity | ++ctrl+shift+slash++ | ++cmd+shift+a++ |
 | Show Status Bar | ++ctrl+shift+2++ (the key that types @) | ++cmd+shift+2++ |
 | Next Tab / Previous Tab | ++ctrl+tab++ / ++ctrl+shift+tab++ (also ++ctrl+page-down++ / ++ctrl+page-up++) | the same, or ++cmd+shift+bracket-right++ / ++cmd+shift+bracket-left++ |
 | Tab 1 to 8 / Last Tab | ++alt+1++ to ++alt+8++ / ++alt+9++ | ++cmd+1++ to ++cmd+8++ / ++cmd+9++ |
@@ -146,6 +147,22 @@ and not at all while it is hidden or the quick terminal is put away;
 **Status bar refresh** under Settings >
 Appearance sets that from 1 second to 3600 (an hour). CPU and disk figures
 are averages since the last reading.
+
+## Activity
+
+++ctrl+shift+slash++ (++cmd+shift+a++ on macOS), or **View > Activity**,
+lists every tab and pane in every window by what it is doing, and for how
+long:
+
+- **Waiting on you:** its program needs an answer or a permission, the same
+  signs that raise [alerts](#alerts).
+- **Working:** a command is running, or an agent says it is working.
+- **Done:** its program exited, or it finished something while you were
+  looking elsewhere.
+- **Idle:** its shell is at the prompt.
+
+++enter++ or a double click shows the chosen tab; ++escape++ closes the list.
+Private tabs are left out.
 
 ## Alerts
 
@@ -432,6 +449,50 @@ A program that reports its status alerts through those reports alone, so
 its bells and notifications do not mark the tab as well. Settings >
 Behavior turns these alerts off, and long command alerts apart from them;
 see [Alerts](#alerts).
+
+## Scripting
+
+Scripts and agents can drive waftty from the command line. For example, to
+run the tests in a split below and act on the result:
+
+```sh
+waftty run --label tests --split below -- make test
+waftty wait tests || waftty capture tests | grep FAIL
+```
+
+| Command | What it does |
+| --- | --- |
+| `waftty run -- PROGRAM [ARGS...]` | Opens a pane running the program and prints its key. |
+| `waftty wait PANE` | Waits for the pane's program to exit, and exits with its status. |
+| `waftty capture PANE` | Prints the pane's screen; `--scrollback` prints everything it kept. |
+| `waftty send PANE [TEXT]` | Types the text, or standard input, into the pane; `--enter` presses Enter after it, `--paste` pastes it. |
+| `waftty list` | Lists every pane: its key, label, state, program and folder. |
+| `waftty events` | Prints a JSON line each time a pane opens, changes or closes. |
+| `waftty focus PANE` | Shows the pane. |
+| `waftty close PANE` | Closes the pane. |
+
+`list --json` prints the list as JSON. A pane's state is the one
+[Activity](#activity) shows.
+
+**Naming a pane.** Use the label `run --label` gave it, or the key that `run`
+printed and `list` shows. Inside a waftty tab you can leave it out to mean
+the pane you are in.
+
+**Where `run` opens.** A new tab by default; `--split right` or
+`--split below` splits the current pane, and `--window` opens a window. It
+starts in the current folder unless `--cwd` names another, and `--title`
+sets the tab's title. The focus stays where it was unless you add `--focus`.
+The pane stays open after its program exits so you can read the output;
+`close` closes it.
+
+**Which waftty.** `--socket PATH` picks one. Otherwise a command run inside
+a waftty tab talks to that waftty, and one run elsewhere talks to the waftty
+started last. Each tab's `WAFTTY_SOCKET` and `WAFTTY_PANE` variables hold
+its socket and its own pane key.
+
+**Safety.** Only your user can reach the socket. Private tabs are out of
+reach of every command. To turn scripting off, clear **Let scripts drive
+waftty** under Settings > Behavior.
 
 ## Starting waftty
 

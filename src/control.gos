@@ -1,0 +1,570 @@
+// The socket scripts and agents drive waftty through, and the commands that
+// use it: `waftty run`, `wait`, `capture`, `send`, `list`, `events`, `focus`
+// and `close`. Each waftty process listens on a socket of its own in a
+// folder only the user can enter, and tells every tab where it is
+// (`WAFTTY_SOCKET`) and which pane the tab is (`WAFTTY_PANE`).
+//
+// A client sends one request as a line of JSON and reads lines of JSON back
+// until waftty closes the connection. A goroutine per connection hands the
+// request to the application's loop through its mailbox; the loop's answers
+// travel back through one router goroutine, which alone holds each
+// connection's queue, so the loop never waits on a client.
+
+use {
+    std::{env, errors, fs, io, path, process}
+    std::encoding::json
+    std::sync::{channel, channel_unbounded, AtomicI64, Receiver, Sender}
+    gui
+    activity::Pane
+    waftty_system
+}
+
+/// The id of the `UiMsg::Custom` messages requests reach the loop as.
+pub const MESSAGE: String = "waftty.control"
+
+/// The variables every tab's program gets: the socket of the waftty it runs
+/// in, and the key of its own pane.
+pub const SOCKET_VAR: String = "WAFTTY_SOCKET"
+pub const PANE_VAR: String = "WAFTTY_PANE"
+
+/// The commands that drive a running waftty, as the command line names them.
+pub const VERBS: [String; 8] = ["run", "wait", "capture", "send", "list", "events", "focus", "close"]
+
+/// Where `waftty run` opens its pane.
+pub const PLACES: [String; 4] = ["tab", "right", "below", "window"]
+
+// Lines a slow client may fall behind by before waftty lets it go.
+const QUEUE: i64 = 1_024
+
+/// A request, one line of JSON from a client.
+#[derive(Debug, PartialEq)]
+pub struct Request {
+    /// One of `VERBS`.
+    pub op: String = ""
+    /// The pane it acts on, by label or key; empty for the caller's own.
+    pub target: String = ""
+    /// The pane the client runs in (`WAFTTY_PANE`); empty outside waftty.
+    pub caller: String = ""
+    /// The client's working directory, where `run` starts its program.
+    pub cwd: String = ""
+    /// `run`: the program and its arguments, where it opens, the label and
+    /// title it gives the pane, and whether the pane takes the focus.
+    pub program: Vec<String> = #[]
+    pub place: String = "tab"
+    pub label: String = ""
+    pub title: String = ""
+    pub focus: bool = false
+    /// `send`: the text, Enter after it, and whether it goes as a paste.
+    pub text: String = ""
+    pub enter: bool = false
+    pub paste: bool = false
+    /// `capture`: the whole scrollback rather than the screen.
+    pub scrollback: bool = false
+}
+
+/// A request as it reaches the loop, with the connection it came on; or,
+/// when `gone`, word that the connection closed.
+#[derive(Debug, PartialEq)]
+pub struct Envelope {
+    pub id: i64 = 0
+    pub request: Request = Request {}
+    pub gone: bool = false
+}
+
+/// The envelope `message`, a `UiMsg::Custom` body, holds.
+pub fn envelope(message: String) -> Option<Envelope> {
+    json::decode::<Envelope>(message).ok()
+}
+
+/// What the router does with a line the loop answers.
+pub enum Route {
+    /// A connection opened, with the queue its goroutine writes from.
+    Open(i64, Sender<String>)
+    /// A line for a connection.
+    Line(i64, String)
+    /// The connection is answered; its goroutine closes it.
+    End(i64)
+    /// waftty quits.
+    Stop
+}
+
+/// How the loop answers the connections that ask it something.
+pub struct Link {
+    /// The socket clients reach this waftty at.
+    pub socket: String
+    routes: Sender<Route>
+}
+
+impl Link {
+    /// Sends `line` to connection `id`.
+    pub fn line(&self, id: i64, line: String) {
+        self.routes.send(Route::Line(id, line))
+    }
+
+    /// Sends `line` to connection `id` and closes it.
+    pub fn last(&self, id: i64, line: String) {
+        self.line(id, line)
+        self.routes.send(Route::End(id))
+    }
+}
+
+/// A link whose answers arrive on the receiver beside it, for a session
+/// driven without a socket, as the journey drives one.
+pub fn detached() -> (Link, Receiver<Route>) {
+    let tx, rx = channel_unbounded::<Route>()
+    (Link { socket: "", routes: tx }, rx)
+}
+
+/// The listening socket and the router's end of the answers.
+pub struct Server {
+    pub link: Link
+    listener: i64
+    routes: Receiver<Route>
+}
+
+/// The socket this process listens at: one named for the process in the
+/// user's control folder.
+pub fn socket_path() -> Result<String, errors::Error> {
+    let folder = waftty_system::control_folder().map_err(|e| errors::new(f"{e}"))?
+    Ok(path::join(folder, f"{process::id()}.sock"))
+}
+
+/// Starts listening, before the application runs.
+pub fn listen() -> Result<Server, errors::Error> {
+    let socket = socket_path()?
+    let listener = waftty_system::control_listen(socket).map_err(|e| errors::new(f"{e}"))?
+    let tx, rx = channel_unbounded::<Route>()
+    Ok(Server { link: Link { socket, routes: tx }, listener, routes: rx })
+}
+
+// The next id a connection takes.
+static NEXT: AtomicI64 = AtomicI64::new(1)
+
+/// Serves `server` once the application hands over its mailbox, until
+/// `stop`. A launch that hands its command line to another waftty starts no
+/// session, and its mailbox channel closes instead.
+pub fn serve(server: Server, mailboxes: Receiver<gui::Mailbox>) -> Result<(), errors::Error> {
+    let Some(mailbox) = mailboxes.recv() else { return Ok(()) }
+    cohort {
+        let routes = server.routes
+        spawn(|| route(routes, mailbox))
+        let link = server.link
+        loop {
+            match waftty_system::control_accept(server.listener) {
+                Ok(Some(conn)) => { spawn(|| converse(conn, mailbox, link)) }
+                Ok(None) => break
+                Err(why) => {
+                    eprintln(f"waftty: scripts can no longer reach this waftty: {why}")
+                    break
+                }
+            }
+        }
+    }
+}
+
+/// Stops listening and lets every connection go.
+pub fn stop(server: Server) {
+    waftty_system::control_stop(server.listener)
+    server.link.routes.send(Route::Stop)
+}
+
+// Holds each open connection's queue, and passes it the lines the loop
+// answers. A client that falls a whole queue behind is let go, and the loop
+// told, so it stops sending to it.
+fn route(routes: Receiver<Route>, mailbox: gui::Mailbox) {
+    let mut open: Map<i64, Sender<String>> = {}
+    while let Some(r) = routes.recv() {
+        match r {
+            Route::Open(id, queue) => open[id] = queue
+            Route::Line(id, line) => {
+                if let Some(queue) = open.get(id) && !queue.try_send(line) {
+                    queue.close()
+                    let _ = open.remove(id)
+                    post_gone(mailbox, id)
+                }
+            }
+            Route::End(id) => {
+                if let Some(queue) = open.get(id) {
+                    queue.close()
+                    let _ = open.remove(id)
+                }
+            }
+            Route::Stop => break
+        }
+    }
+    for (_, queue) in open { queue.close() }
+}
+
+// Reads connection `conn`'s request, hands it to the loop, and writes what
+// the loop answers until it is done or the client goes.
+fn converse(conn: i64, mailbox: gui::Mailbox, link: Link) {
+    defer { waftty_system::control_close(conn) }
+    let Ok(Some(line)) = waftty_system::control_read_line(conn) else { return }
+    let request = match json::decode::<Request>(line) {
+        Ok(r) => r
+        Err(why) => {
+            let _ = waftty_system::control_write_line(conn, failure(f"waftty can't read the request: {why}"))
+            return
+        }
+    }
+    let id = NEXT.fetch_add(1)
+    let queue, answers = channel::<String>(QUEUE)
+    link.routes.send(Route::Open(id, queue))
+    let Ok(body) = json::encode(Envelope { id, request }) else { return }
+    mailbox.post(gui::UiMsg::Custom(MESSAGE, body))
+    while let Some(out) = answers.recv() {
+        if waftty_system::control_write_line(conn, out).is_err() {
+            link.routes.send(Route::End(id))
+            post_gone(mailbox, id)
+            return
+        }
+    }
+}
+
+fn post_gone(mailbox: gui::Mailbox, id: i64) {
+    if let Ok(body) = json::encode(Envelope { id, gone: true }) { mailbox.post(gui::UiMsg::Custom(MESSAGE, body)) }
+}
+
+/// An answer that something worked, about pane `pane` ("" for none).
+#[derive(Debug, PartialEq)]
+pub struct Done {
+    pub ok: bool = true
+    pub pane: String = ""
+}
+
+/// An answer that something failed, and why.
+#[derive(Debug, PartialEq)]
+pub struct Failure {
+    pub ok: bool = false
+    pub error: String = ""
+}
+
+/// `wait`'s answer: the status the pane's program exited with.
+#[derive(Debug, PartialEq)]
+pub struct Exited {
+    pub ok: bool = true
+    pub pane: String = ""
+    pub exit: i64 = 0
+}
+
+/// `capture`'s answer.
+#[derive(Debug, PartialEq)]
+pub struct Captured {
+    pub ok: bool = true
+    pub pane: String = ""
+    pub text: String = ""
+}
+
+/// `list`'s answer.
+#[derive(Debug, PartialEq)]
+pub struct Listing {
+    pub ok: bool = true
+    pub panes: Vec<Pane> = #[]
+}
+
+/// One line of `events`: "opened", "state", "changed" or "closed", and the
+/// pane as it is now, or as it was when it closed.
+#[derive(Debug, PartialEq)]
+pub struct Event {
+    pub event: String = ""
+    pub pane: Pane = Pane::default()
+}
+
+/// The line saying something worked.
+pub fn done(pane: String) -> String {
+    json::encode(Done { pane }).unwrap_or("{\"ok\":true}")
+}
+
+/// The line saying something failed: `why`.
+pub fn failure(why: String) -> String {
+    json::encode(Failure { error: why }).unwrap_or("{\"ok\":false}")
+}
+
+/// How to use the commands that drive a running waftty.
+pub const USAGE: String = """
+waftty run [--label NAME] [--tab | --split right|below | --window] [--focus]
+           [--title TITLE] [--cwd DIR] [--] PROGRAM [ARGS...]
+waftty wait PANE
+waftty capture [--scrollback] [PANE]
+waftty send [--enter] [--paste] PANE [TEXT]
+waftty list [--json]
+waftty events
+waftty focus PANE
+waftty close PANE
+
+PANE is a label from `run --label` or a key from `run` or `list`. Inside a
+waftty tab it defaults to that tab's pane.
+
+`run` prints the new pane's key. `wait` exits with the program's status.
+`send` without TEXT sends standard input.
+
+--socket PATH picks the waftty to drive. Otherwise it is the waftty the
+command runs in, or else the one started last.
+
+"""
+
+/// What a command line that drives waftty asks: the request, how to print
+/// its answer as JSON (`--json`), and the socket it names.
+#[derive(Debug, PartialEq)]
+pub struct Invocation {
+    pub request: Request = Request {}
+    pub json: bool = false
+    pub socket: String = ""
+    /// Asks how to use the commands rather than for anything of waftty.
+    pub help: bool = false
+}
+
+/// Reads `args`, which begin with one of `VERBS`, as the request they make.
+pub fn invocation(args: Vec<String>, caller: String, cwd: String) -> Result<Invocation, String> {
+    let op = args[0]
+    let mut out = Invocation { request: Request { op, caller, cwd } }
+    let mut positional = #[]
+    let mut i = 1
+    while i < args.len() {
+        let a = args[i]
+        i += 1
+        // A program's own arguments follow it, or `--`.
+        if op == "run" && (a == "--" || !a.starts_with("-")) {
+            if a != "--" { out.request.program.push(a) }
+            while i < args.len() {
+                out.request.program.push(args[i])
+                i += 1
+            }
+            break
+        }
+        let name, inline = match a.find("=") {
+            Some(at) if a.starts_with("--") => (a.substring(0, at), Some(a.substring(at + 1, a.byte_len())))
+            _ => (a, None)
+        }
+        let mut value = || -> Result<String, String> {
+            if let Some(v) = inline { return Ok(v) }
+            if i >= args.len() { return Err(f"{name} needs a value") }
+            i += 1
+            Ok(args[i - 1])
+        }
+        match name {
+            "-h" | "--help" => {
+                out.help = true
+                return Ok(out)
+            }
+            "--socket" => out.socket = value()?
+            "--label" if op == "run" => out.request.label = value()?
+            "--title" if op == "run" => out.request.title = value()?
+            "--cwd" if op == "run" => out.request.cwd = value()?
+            "--focus" if op == "run" => out.request.focus = true
+            "--tab" if op == "run" => out.request.place = "tab"
+            "--window" if op == "run" => out.request.place = "window"
+            "--split" if op == "run" => {
+                let side = value()?
+                if side != "right" && side != "below" { return Err(f"--split takes right or below, not {side}") }
+                out.request.place = side
+            }
+            "-b" | "--scrollback" if op == "capture" => out.request.scrollback = true
+            "--enter" if op == "send" => out.request.enter = true
+            "--paste" if op == "send" => out.request.paste = true
+            "--json" if op == "list" => out.json = true
+            _ if a.starts_with("-") && a != "-" => return Err(f"{op} takes no {a}")
+            _ => positional.push(a)
+        }
+    }
+    let most = match op {
+        "send" => 2
+        "list" | "events" | "run" => 0
+        _ => 1
+    }
+    if positional.len() > most { return Err(f"{op} takes {if most == 0 { "no pane" } else { "one pane" }}, not {positional.join(" ")}") }
+    if !positional.is_empty() { out.request.target = positional[0] }
+    if op == "send" && positional.len() == 2 { out.request.text = positional[1] }
+    if op == "run" && out.request.program.is_empty() { return Err("run needs a program") }
+    if (op == "wait" || op == "send" || op == "focus" || op == "close") && out.request.target.is_empty() && caller.is_empty() {
+        return Err(f"{op} needs a pane outside a waftty tab")
+    }
+    Ok(out)
+}
+
+/// The sockets of the waftty processes running, the one started last first.
+fn sockets() -> Vec<String> {
+    let Ok(folder) = waftty_system::control_folder() else { return #[] }
+    let Ok(entries) = fs::read_dir(folder) else { return #[] }
+    let mut found = entries.filter(|e| e.path.ends_with(".sock")).map(|e| (e.path, fs::metadata(e.path).map(|m| m.modified_unix_ms).unwrap_or(0)))
+    found.sort_by_key(|f| Reverse(f.1))
+    found.map(|f| f.0)
+}
+
+// A connection to the waftty `socket` names, or else to the one this runs
+// in, or else to the one started last that answers.
+fn connect(socket: String) -> Result<i64, String> {
+    let named = if socket.is_empty() { env::var(SOCKET_VAR).unwrap_or("") } else { socket }
+    if !named.is_empty() {
+        return waftty_system::control_connect(named).map_err(|e| f"no waftty answers at {named}: {e}")
+    }
+    for s in sockets() {
+        if let Ok(conn) = waftty_system::control_connect(s) { return Ok(conn) }
+    }
+    Err("no waftty is running")
+}
+
+/// Runs the command line `args` that drives a running waftty, printing what
+/// it answers, and answers the status to exit with.
+pub fn drive(args: Vec<String>) -> i64 {
+    let caller = env::var(PANE_VAR).unwrap_or("")
+    let mut asked = match invocation(args, caller, env::current_dir().unwrap_or("")) {
+        Ok(a) => a
+        Err(why) => {
+            eprint(f"waftty: {why}\n{USAGE}")
+            return 2
+        }
+    }
+    if asked.help {
+        print(USAGE)
+        return 0
+    }
+    if asked.request.op == "send" && asked.request.text.is_empty() { asked.request.text = io::stdin().read_to_string() }
+    let conn = match connect(asked.socket) {
+        Ok(c) => c
+        Err(why) => {
+            eprintln(f"waftty: {why}")
+            return 1
+        }
+    }
+    defer { waftty_system::control_close(conn) }
+    let Ok(line) = json::encode(asked.request) else { return 1 }
+    if let Err(why) = waftty_system::control_write_line(conn, line) {
+        eprintln(f"waftty: {why}")
+        return 1
+    }
+    let mut status = 0
+    let mut first = true
+    loop {
+        let got = match waftty_system::control_read_line(conn) {
+            Ok(Some(l)) => l
+            Ok(None) => break
+            Err(why) => {
+                eprintln(f"waftty: {why}")
+                return 1
+            }
+        }
+        if !first {
+            // Past its first line, an answer is an event as it happens.
+            println(got)
+            continue
+        }
+        first = false
+        status = shown(asked, got)
+        if status != 0 { return status }
+    }
+    if first {
+        eprintln("waftty: the waftty asked closed without answering")
+        return 1
+    }
+    status
+}
+
+// Prints answer `line` to `asked` as the command shows it, answering the
+// status to exit with.
+fn shown(asked: Invocation, line: String) -> i64 {
+    if let Ok(failed) = json::decode::<Failure>(line) && !failed.ok {
+        eprintln(f"waftty: {failed.error}")
+        return 1
+    }
+    match asked.request.op {
+        "run" => {
+            if let Ok(d) = json::decode::<Done>(line) { println(d.pane) }
+            0
+        }
+        "wait" => json::decode::<Exited>(line).map(|e| e.exit.clamp(0, 255)).unwrap_or(1)
+        "capture" => {
+            match json::decode::<Captured>(line) {
+                Ok(c) => print(c.text)
+                Err(_) => return 1
+            }
+            0
+        }
+        "list" => {
+            if asked.json {
+                println(line)
+                return 0
+            }
+            let Ok(l) = json::decode::<Listing>(line) else { return 1 }
+            print(table(l.panes))
+            0
+        }
+        _ => 0
+    }
+}
+
+/// `panes` as `waftty list` prints them: a column each for the key, the
+/// label, the state, the program and the folder.
+pub fn table(panes: Vec<Pane>) -> String {
+    let rows = #[#["PANE", "LABEL", "STATE", "PROGRAM", "FOLDER"]]
+    let mut all = rows
+    for p in panes {
+        let running = if p.job.is_empty() { p.program } else { p.job }
+        let state = match p.exit {
+            Some(code) => f"exited {code}"
+            None => p.state
+        }
+        all.push(#[p.pane, if p.label.is_empty() { "-" } else { p.label }, state, running, p.cwd])
+    }
+    let widths = (0..4).map(|c| all.map(|r| r[c].len()).max().unwrap_or(0)).collect::<Vec<i64>>()
+    let mut out = String::new()
+    for r in all {
+        for c in 0..4 { out += r[c] + " ".repeat(widths[c] - r[c].len() + 2) }
+        out += f"{r[4]}\n"
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use {
+        activity::Pane
+        super::{Invocation, Request}
+    }
+
+    fn parse(args: [String]) -> Result<Invocation, String> {
+        super::invocation(args.to_vec(), "tab-1", "/home/u/p")
+    }
+
+    #[test]
+    fn run_takes_its_options_before_the_program_and_the_program_keeps_its_own() {
+        let Ok(asked) = parse(["run", "--label", "tests", "--split=below", "make", "--keep-going", "test"]) else { panic("run did not parse") }
+        assert_eq(asked.request, Request { op: "run", caller: "tab-1", cwd: "/home/u/p", label: "tests", place: "below", program: #["make", "--keep-going", "test"] })
+        let Ok(dashed) = parse(["run", "--window", "--focus", "--", "-weird-program"]) else { panic("run -- did not parse") }
+        assert_eq(dashed.request.program, #["-weird-program"])
+        assert(dashed.request.focus && dashed.request.place == "window")
+        assert_eq(parse(["run", "--split", "left", "x"]), Err("--split takes right or below, not left"))
+        assert_eq(parse(["run", "--label", "x"]), Err("run needs a program"))
+    }
+
+    #[test]
+    fn each_command_takes_its_own_options_and_at_most_its_panes() {
+        let Ok(capture) = parse(["capture", "-b", "tests"]) else { panic("capture did not parse") }
+        assert(capture.request.scrollback && capture.request.target == "tests")
+        let Ok(send) = parse(["send", "--enter", "tests", "y"]) else { panic("send did not parse") }
+        assert(send.request.enter && send.request.target == "tests" && send.request.text == "y")
+        let Ok(listed) = parse(["list", "--json", "--socket=/run/w.sock"]) else { panic("list did not parse") }
+        assert(listed.json && listed.socket == "/run/w.sock")
+        assert_eq(parse(["wait", "a", "b"]), Err("wait takes one pane, not a b"))
+        assert_eq(parse(["list", "x"]), Err("list takes no pane, not x"))
+        assert_eq(parse(["capture", "--enter"]), Err("capture takes no --enter"))
+        assert_eq(super::invocation(#["wait"], "", "/"), Err("wait needs a pane outside a waftty tab"))
+        assert(super::invocation(#["list"], "", "/").is_ok())
+    }
+
+    #[test]
+    fn a_request_reads_back_with_what_it_left_out_at_its_defaults() {
+        let Ok(r) = std::encoding::json::decode::<Request>("{\"op\":\"run\",\"program\":[\"ls\"]}") else { panic("no request") }
+        assert_eq(r, Request { op: "run", program: #["ls"] })
+        assert_eq(r.place, "tab")
+    }
+
+    #[test]
+    fn list_prints_a_column_per_field_with_the_exit_for_a_finished_pane() {
+        let panes = #[
+            Pane { pane: "tab-1", program: "bash", job: "claude", state: "working", cwd: "~/dev/w", ..Pane::default() }
+            Pane { pane: "tab-12", label: "tests", program: "make", state: "done", exit: Some(2), cwd: "~/dev/w", ..Pane::default() }
+        ]
+        assert_eq(super::table(panes), "PANE    LABEL  STATE     PROGRAM  FOLDER\ntab-1   -      working   claude   ~/dev/w\ntab-12  tests  exited 2  make     ~/dev/w\n")
+    }
+}

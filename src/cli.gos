@@ -1,10 +1,12 @@
 // The command line: what a launch asks for, read the same way for waftty's
 // own launch and for a later one forwarded to a running instance.
 
-use {std::path, gui::terminal::Command, settings, settings::Settings}
+use {std::path, gui::terminal::Command, control, settings, settings::Settings}
 
 pub const USAGE: String = """
 usage: waftty [options] [-e program [args...]]
+       waftty run|wait|capture|send|list|events|focus|close ...  (drive a
+                           running waftty; waftty run --help says how)
 
   --working-directory DIR  start the first tab in DIR
   --title TITLE            name the first tab TITLE, whatever its program sets
@@ -50,11 +52,14 @@ pub enum Invocation {
     Help
     Fixture
     ShellIntegration(String)
+    /// Drives a running waftty: the command line, its verb first.
+    Drive(Vec<String>)
 }
 
 /// Reads `args`. Options are read up to `-e`; every argument after it
 /// belongs to the program, so `-e git --version` runs git's `--version`.
 pub fn invocation(args: Vec<String>) -> Result<Invocation, String> {
+    if !args.is_empty() && control::VERBS.contains(args[0]) { return Ok(Invocation::Drive(args)) }
     let mut launch = Launch::default()
     let mut i = 0
     while i < args.len() {
@@ -137,6 +142,9 @@ mod tests {
         assert_eq(parse(["--help"]), Ok(Invocation::Help))
         assert_eq(parse(["-h"]), Ok(Invocation::Help))
         assert_eq(parse(["--fixture"]), Ok(Invocation::Fixture))
+        assert_eq(parse(["run", "--label", "t", "make"]), Ok(Invocation::Drive(#["run", "--label", "t", "make"])))
+        let Ok(Invocation::Open(launch)) = parse(["-e", "run"]) else { panic("-e run did not open a window") }
+        assert_eq(launch.program.map(|c| c.program), Some("run"))
         assert_eq(parse([]), Ok(Invocation::Open(Launch::default())))
         assert_eq(parse(["--shell-integration", "zsh"]), Ok(Invocation::ShellIntegration("zsh")))
     }

@@ -12,9 +12,11 @@ use {
     gui::services::desktop::Urgency
     gui::terminal::Event
     windowing
+    activity
     alerts
     cli
     commands
+    control
     drop_down
     info
     model
@@ -25,6 +27,7 @@ use {
     releases
     releases::Release
     schemes
+    scripting
     search
     search::Step
     sessions
@@ -61,6 +64,18 @@ pub fn update(m: Model, msg: UiMsg) -> Model {
             }
         }
         UiMsg::Timer(tag) if tag == processes::TIMER || tag == processes::SECOND && n.monitor.interval > 0 => sample(&mut n)
+        UiMsg::Timer(tag) if tag == activity::TIMER => n.activity_revision += 1
+        UiMsg::Custom(id, body) if id == control::MESSAGE => scripting::handle(&mut n, body)
+        UiMsg::Activated(id, key) if commands::activity_window_of(id).is_some() => {
+            let window = commands::activity_window_of(id).unwrap_or("")
+            if let Some(w) = model::window_index(n, window) {
+                hide_overlays(&mut n, w)
+                jump_to(&mut n, w, key)
+            }
+        }
+        UiMsg::Clicked(id) if commands::activity_close_window_of(id).is_some() => {
+            if let Some(w) = model::window_index(n, commands::activity_close_window_of(id).unwrap_or("")) { close_overlays(&mut n, w) }
+        }
         UiMsg::FolderChanged(id) if id == alerts::RECORDS && !n.watched_records.is_empty() => {
             // The records' folder was made, or removed with its parent.
             if sessions::records_folder() != n.watched_records { watch_records(&mut n) }
@@ -116,7 +131,10 @@ pub fn update(m: Model, msg: UiMsg) -> Model {
             if let Some(w) = model::window_index(n, window) {
                 n.windows[w].focused = focused
                 if focused && n.windows[w].key == "main" { n.drop_down_hidden = false }
-                if focused && let Some(t) = n.windows[w].index_of(n.windows[w].active) { n.windows[w].tabs[t].attention = false }
+                if focused && let Some(t) = n.windows[w].index_of(n.windows[w].active) {
+                    n.windows[w].tabs[t].attention = false
+                    n.windows[w].tabs[t].asked = false
+                }
             }
         }
         UiMsg::WindowFullscreenChanged(window, on) => {
@@ -155,8 +173,22 @@ pub fn update(m: Model, msg: UiMsg) -> Model {
         _ => ()
     }
     tiling::reflow(&mut n, opened)
+    let before = n.activity
+    scripting::refresh(&mut n)
+    if n.activity != before { n.activity_revision += 1 }
     keep_timers(&mut n)
     n
+}
+
+// Shows pane `key`, wherever it is, from Activity in window `w`: in its own
+// window, which asks for the user's attention when it is another.
+fn jump_to(m: &mut Model, w: i64, key: String) {
+    let Some(at) = model::tab_location(*m, key) else {
+        focus_current(m, w)
+        return
+    }
+    model::show_pane(m, at.0, key)
+    if at.0 != w { gui::perform(Effect::RequestAttention(m.windows[at.0].key)) }
 }
 
 // Starts or stops the timers that sample the processes and look at the
@@ -186,6 +218,12 @@ fn keep_timers(m: &mut Model) {
     // Claude Code's state is watched for its sessions as well as for alerts,
     // only while a tab runs it. The watch reports itself as it begins, which
     // reads what was written before it.
+    // Activity's durations count up each second while it shows.
+    let ticking = shown.any(|w| w.activity)
+    if ticking != m.activity_ticking {
+        m.activity_ticking = ticking
+        if ticking { gui::perform(Effect::StartTimer(activity::TIMER, activity::TICK_MS, true)) } else { gui::perform(Effect::CancelTimer(activity::TIMER)) }
+    }
     let watching = m.windows.any(|w| w.tabs.any(|t| model::agent_of(t) == "claude"))
     if watching != !m.watched_records.is_empty() {
         if watching {
@@ -225,6 +263,7 @@ fn open_processes(m: &mut Model, w: i64) {
     m.windows[w].palette = false
     m.windows[w].recent = false
     m.windows[w].sessions = false
+    m.windows[w].activity = false
     m.windows[w].processes = true
     gui::perform(Effect::FocusInWindow(m.windows[w].key, commands::processes_table(m.windows[w].key)))
 }
@@ -404,6 +443,7 @@ fn open_palette(m: &mut Model, w: i64) {
     m.windows[w].recent = false
     m.windows[w].sessions = false
     m.windows[w].processes = false
+    m.windows[w].activity = false
     m.windows[w].palette = true
     gui::perform(Effect::FocusInWindow(m.windows[w].key, commands::PALETTE_FIELD))
 }
@@ -414,6 +454,7 @@ fn open_recent(m: &mut Model, w: i64) {
     m.windows[w].palette = false
     m.windows[w].sessions = false
     m.windows[w].processes = false
+    m.windows[w].activity = false
     m.windows[w].recent = true
     gui::perform(Effect::FocusInWindow(m.windows[w].key, commands::recent_field(m.windows[w].key)))
 }
@@ -425,6 +466,7 @@ fn open_sessions(m: &mut Model, w: i64) {
     m.windows[w].palette = false
     m.windows[w].recent = false
     m.windows[w].processes = false
+    m.windows[w].activity = false
     m.windows[w].sessions = true
     gui::perform(Effect::FocusInWindow(m.windows[w].key, commands::sessions_field(m.windows[w].key)))
 }
@@ -466,6 +508,14 @@ fn hide_overlays(m: &mut Model, w: i64) {
     m.windows[w].recent = false
     m.windows[w].sessions = false
     m.windows[w].processes = false
+    m.windows[w].activity = false
+}
+
+// Shows Activity over window `w`, its list focused.
+fn open_activity(m: &mut Model, w: i64) {
+    hide_overlays(m, w)
+    m.windows[w].activity = true
+    gui::perform(Effect::FocusInWindow(m.windows[w].key, commands::activity_table(m.windows[w].key)))
 }
 
 // Gives the keyboard focus to window `w`'s current tab.
@@ -505,7 +555,7 @@ fn command(m: &mut Model, window: String, id: String) {
     }
     // The palette and Recent Directories close for any command they do not
     // open, the palette's own choice included.
-    let leaves = (m.windows[w].palette && id != commands::COMMAND_PALETTE) || (m.windows[w].recent && id != commands::RECENT_DIRS) || (m.windows[w].sessions && id != commands::RECENT_SESSIONS) || (m.windows[w].processes && id != commands::PROCESSES)
+    let leaves = (m.windows[w].palette && id != commands::COMMAND_PALETTE) || (m.windows[w].recent && id != commands::RECENT_DIRS) || (m.windows[w].sessions && id != commands::RECENT_SESSIONS) || (m.windows[w].processes && id != commands::PROCESSES) || (m.windows[w].activity && id != commands::ACTIVITY)
     if leaves { hide_overlays(m, w) }
     if tiling::command(m, window, id) { return }
     let tab = m.windows[w].current()
@@ -513,8 +563,9 @@ fn command(m: &mut Model, window: String, id: String) {
         commands::COMMAND_PALETTE => if m.windows[w].palette { close_overlays(m, w) } else { open_palette(m, w) }
         commands::RECENT_DIRS => if m.windows[w].recent { close_overlays(m, w) } else { open_recent(m, w) }
         commands::RECENT_SESSIONS => if m.windows[w].sessions { close_overlays(m, w) } else { open_sessions(m, w) }
-        commands::CLOSE_SESSIONS | commands::CLOSE_PROCESSES => close_overlays(m, w)
+        commands::CLOSE_SESSIONS | commands::CLOSE_PROCESSES | commands::CLOSE_ACTIVITY => close_overlays(m, w)
         commands::PROCESSES => if m.windows[w].processes { close_overlays(m, w) } else { open_processes(m, w) }
+        commands::ACTIVITY => if m.windows[w].activity { close_overlays(m, w) } else { open_activity(m, w) }
         commands::STATUS_BAR => {
             let mut chosen = m.settings
             chosen.status_bar = !chosen.status_bar
@@ -832,6 +883,7 @@ fn terminal_event(m: &mut Model, id: i64, event: Event) {
             model::note_agent(m, w, t)
         }
         Event::Attention(asked) => {
+            m.windows[w].tabs[t].asked = asked && !in_front(*m, w, t)
             if !asked {
                 m.windows[w].tabs[t].attention = false
             } else if m.settings.alerts {
@@ -859,6 +911,8 @@ fn terminal_event(m: &mut Model, id: i64, event: Event) {
         Event::PathActivated(path, line, col) => open_path(m, w, path, line, col)
         Event::PasteHeld(text) => hold_paste(m, w, t, text)
         Event::Exited(code) => {
+            m.windows[w].tabs[t].exit = Some(code)
+            scripting::exited(m, m.windows[w].tabs[t].key, code)
             if m.windows[w].tabs[t].hold {
                 // The tab keeps the program's last screen, with its status.
                 let _ = m.windows[w].tabs[t].terminal.feed(f"\r\n[{m.windows[w].tabs[t].name} exited with status {code}]")
