@@ -4,6 +4,8 @@
 
 use {
     std::{env, errors, fs, runtime}
+    std::encoding::json
+    std::sync::Receiver
     gui
     gui::Outcome
     gui::services
@@ -13,6 +15,8 @@ use {
     windowing::{Key, Mods}
     application
     commands
+    control
+    control::{Request, Route}
     model
     sessions
     settings::Settings
@@ -139,6 +143,30 @@ fn enter(s: &mut gui::Session, line: String, at_prompt: bool = true) -> Result<(
     s.press(Key::Return, Mods::default())
 }
 
+// Hands `request` to the session as connection `id`, as a script's would
+// reach it, and steps the session until it has answered: once it ends the
+// connection, or with `streams`, at its first line. Lines for the `events`
+// connection `watching` go to `events` meanwhile.
+fn ask(s: &mut gui::Session, routes: Receiver<Route>, id: i64, request: Request, streams: bool, watching: i64, events: &mut Vec<String>) -> Result<Vec<String>, errors::Error> {
+    s.emit(gui::UiMsg::Custom(control::MESSAGE, json::encode(control::Envelope { id, request })?))
+    // A step waits for a platform event after delivering the request, and an
+    // answer made at once brings none, so settling delivers it first.
+    s.flush()?
+    let mut got = #[]
+    loop {
+        while let Some(r) = routes.try_recv() {
+            match r {
+                Route::Line(at, line) if at == id => got.push(line)
+                Route::Line(at, line) if at == watching => events.push(line)
+                Route::End(at) if at == id => return Ok(got)
+                _ => {}
+            }
+        }
+        if streams && !got.is_empty() { return Ok(got) }
+        require(s.step()?, f"the session ended before answering {request.op}")?
+    }
+}
+
 /// Runs the journey and prints what each step showed.
 pub fn journey() -> Result<(), errors::Error> {
     // Window placements and settings go to a directory of the journey's own,
@@ -172,7 +200,10 @@ pub fn journey() -> Result<(), errors::Error> {
     // The prompt carries the marks a shell integration script writes
     // (OSC 133), so the journey can move between prompts.
     let first = Command { program: "/bin/sh", args: #[], cwd: "", env: #[("PS1", "\u{1b}]133;A\u{7}ready$ \u{1b}]133;I\u{7}")] }
-    let mut s = application::app(chosen, first, application::FirstTab::default(), false, #[], None).start()?
+    // Scripts' requests reach the session as its mailbox would bring them,
+    // and its answers arrive on `routes`.
+    let link, routes = control::detached()
+    let mut s = application::app(chosen, first, application::FirstTab::default(), false, #[], None, Some(link)).start()?
     // The terminal shows output as its reader parses it, which can be before
     // the session applies what starting asked for, such as the tab's focus.
     s.flush()?
@@ -730,6 +761,60 @@ pub fn journey() -> Result<(), errors::Error> {
     s.flush()?
     require(s.window_count() == 1, f"closing the forwarded window left {s.window_count()} windows")?
     println("single instance: a later launch's command line opened a window of its own running the program it named")
+
+    s.focus("term-tab-1")?
+    s.flush()?
+    let mut events = #[]
+    let streamed = ask(&mut s, routes, 1, Request { op: "events" }, true, 1, &mut events)?
+    require(streamed == #["{\"ok\":true,\"pane\":\"\"}"], f"events began with {streamed}")?
+    let listed = ask(&mut s, routes, 2, Request { op: "list" }, false, 1, &mut events)?
+    let listing = json::decode::<control::Listing>(listed[0])?
+    require(listing.panes.any(|p| p.pane == "tab-1" && p.focused), f"list showed {listed}")?
+    let ran = ask(&mut s, routes, 3, Request { op: "run", caller: "tab-1", place: "below", label: "job", program: #["/bin/sh", "-c", "echo scripted-out; exit 3"] }, false, 1, &mut events)?
+    let job = json::decode::<control::Done>(ran[0])?.pane
+    require(job.starts_with("tab-"), f"run answered {ran}")?
+    s.flush()?
+    require(s.focused() == "term-tab-1", f"a script's pane took the focus to {s.focused()}")?
+    await_text(&mut s, 0, "splitter")?
+    let waited = ask(&mut s, routes, 4, Request { op: "wait", target: "job" }, false, 1, &mut events)?
+    require(json::decode::<control::Exited>(waited[0])?.exit == 3, f"wait answered {waited}")?
+    let captured = ask(&mut s, routes, 5, Request { op: "capture", target: "job" }, false, 1, &mut events)?
+    let text = json::decode::<control::Captured>(captured[0])?.text
+    require(text.starts_with("scripted-out\n") && text.contains("exited with status 3"), f"capture read {text:?}")?
+    let missing = ask(&mut s, routes, 6, Request { op: "capture", target: "nothing" }, false, 1, &mut events)?
+    require(missing == #[control::failure("no pane is named nothing")], f"a missing pane answered {missing}")?
+    require(ask(&mut s, routes, 7, Request { op: "run", label: "job", program: #["/bin/sh"] }, false, 1, &mut events)? == #[control::failure("a pane is labelled job already; close it first")], "a second pane took a label in use")?
+    let sent = ask(&mut s, routes, 8, Request { op: "send", caller: "tab-1", text: "echo sent-by-$((40 + 2))", enter: true }, false, 1, &mut events)?
+    require(sent == #[control::done("tab-1")], f"send answered {sent}")?
+    await_text(&mut s, 0, "sent-by-42")?
+    let opened = events.filter(|e| e.contains("\"event\":\"opened\"") && e.contains(f"\"pane\":\"{job}\""))
+    require(opened.len() == 1 && events.any(|e| e.contains("\"event\":\"state\"") && e.contains("\"state\":\"done\"") && e.contains("\"exit\":3")), f"events streamed {events}")?
+    println("scripts: events streamed as a script's pane opened and its program finished; run split the caller's pane below it under a label, keeping the focus; wait answered its exit status, capture its screen, send typed a command into the caller's pane; a missing pane and a label in use were refused")
+
+    shortcut(&mut s, commands::ACTIVITY)?
+    s.flush()?
+    require(s.focused() == commands::activity_table("main"), f"Activity left focus at {s.focused()}")?
+    await_text(&mut s, 0, "Exited 3")?
+    s.emit(gui::UiMsg::Activated(commands::activity_table("main"), job))
+    s.flush()?
+    require(s.focused() == f"term-{job}", f"choosing a pane in Activity focused {s.focused()}")?
+    require(!s.semantics(0).dump().contains("Exited 3"), "Activity stayed open after showing a pane")?
+    println("activity: its shortcut listed every pane by state, the script's finished one as Exited 3, and choosing it showed that pane")
+
+    let focused = ask(&mut s, routes, 9, Request { op: "focus", target: "tab-1" }, false, 1, &mut events)?
+    s.flush()?
+    require(focused == #[control::done("tab-1")] && s.focused() == "term-tab-1", f"focus answered {focused}, focus at {s.focused()}")?
+    let closed = ask(&mut s, routes, 10, Request { op: "close", target: "job" }, false, 1, &mut events)?
+    s.flush()?
+    require(closed == #[control::done(job)] && !s.semantics(0).dump().contains("splitter"), f"close answered {closed}")?
+    // An event follows the answer to the request that caused it.
+    let _ = ask(&mut s, routes, 11, Request { op: "list" }, false, 1, &mut events)?
+    require(events.any(|e| e.contains("\"event\":\"closed\"") && e.contains(f"\"pane\":\"{job}\"")), f"events missed the close: {events}")?
+    s.emit(gui::UiMsg::Custom(control::MESSAGE, json::encode(control::Envelope { id: 1, gone: true })?))
+    let before = events.len()
+    let _ = ask(&mut s, routes, 12, Request { op: "focus", target: "tab-1" }, false, 1, &mut events)?
+    require(events.len() == before, "events kept streaming to a connection that went")?
+    println("scripts: focus showed a pane by its key, close closed the script's pane by its label, and a connection that went streams nothing more")
 
     s.focus("term-tab-1")?
     shortcut(&mut s, commands::CLOSE_TAB)?

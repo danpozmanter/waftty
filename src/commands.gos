@@ -68,6 +68,8 @@ pub const CLOSE_SESSIONS: String = "terminal.close-recent-sessions"
 pub const CLEAR_SESSIONS: String = "terminal.clear-recent-sessions"
 pub const PROCESSES: String = "view.processes"
 pub const CLOSE_PROCESSES: String = "view.close-processes"
+pub const ACTIVITY: String = "view.activity"
+pub const CLOSE_ACTIVITY: String = "view.close-activity"
 pub const STATUS_BAR: String = "view.status-bar"
 pub const NEXT_TAB: String = "tabs.next"
 pub const PREVIOUS_TAB: String = "tabs.previous"
@@ -161,6 +163,26 @@ pub fn processes_send(window: String) -> String {
 /// The button that closes Processes in window `window`.
 pub fn processes_close(window: String) -> String {
     f"processes-close:{window}"
+}
+
+/// The list Activity shows in window `window`.
+pub fn activity_table(window: String) -> String {
+    f"activity:{window}"
+}
+
+/// The window whose Activity list `id` is.
+pub fn activity_window_of(id: String) -> Option<String> {
+    suffix(id, "activity:")
+}
+
+/// The button that closes Activity in window `window`.
+pub fn activity_close(window: String) -> String {
+    f"activity-close:{window}"
+}
+
+/// The window whose Activity close button `id` is.
+pub fn activity_close_window_of(id: String) -> Option<String> {
+    suffix(id, "activity-close:")
 }
 
 /// The window whose Processes control `id` is, and which control:
@@ -323,6 +345,8 @@ pub fn registry(m: Model, key: String) -> Vec<Command> {
         Command::new(CLOSE_SESSIONS, "Close Recent Sessions").key("Escape").category("Terminal").in_scope(sessions_field(key)).visible(false)
         Command::new(PROCESSES, "Processes…").key(chord("Ctrl+Shift+\\", "Cmd+Shift+\\")).category("View")
         Command::new(CLOSE_PROCESSES, "Close Processes").key("Escape").category("View").in_scope(processes_table(key)).visible(false)
+        Command::new(ACTIVITY, "Activity…").key(chord("Ctrl+Shift+/", "Cmd+Shift+A")).category("View")
+        Command::new(CLOSE_ACTIVITY, "Close Activity").key("Escape").category("View").in_scope(activity_table(key)).visible(false)
         // Shortcuts name keys as unshifted: 2 is the key that types @.
         Command::new(STATUS_BAR, "Show Status Bar").key(chord("Ctrl+Shift+2", "Cmd+Shift+2")).category("View").checked(m.settings.status_bar)
         Command::new(PREVIOUS_TAB, "Previous Tab").key("Ctrl+Shift+Tab").key(chord("Ctrl+PageUp", "Cmd+Shift+[")).category("Tabs").enabled(tabs > 1)
@@ -428,7 +452,7 @@ pub fn menu_bar(m: Model, key: String) -> gui::Widget {
             menus::item(OPEN_LINK_HINT), menus::item(COPY_LINK_HINT), MenuItem::Separator
             menus::item(SETTINGS)
         ])
-        Menu::new("&View", #[menus::item(COMMAND_PALETTE), menus::item(PROCESSES), MenuItem::Separator, menus::item(FULLSCREEN), menus::item(MENU_BAR), menus::item(STATUS_BAR), MenuItem::Separator, zoom_menu(), menus::item(RESET_WINDOW_SIZE), MenuItem::Separator, tiling::menu(m.settings)])
+        Menu::new("&View", #[menus::item(COMMAND_PALETTE), menus::item(ACTIVITY), menus::item(PROCESSES), MenuItem::Separator, menus::item(FULLSCREEN), menus::item(MENU_BAR), menus::item(STATUS_BAR), MenuItem::Separator, zoom_menu(), menus::item(RESET_WINDOW_SIZE), MenuItem::Separator, tiling::menu(m.settings)])
         Menu::new("&Terminal", #[
             menus::item(FIND), menus::item(FIND_NEXT), menus::item(FIND_PREVIOUS), MenuItem::Separator
             menus::item(PREVIOUS_PROMPT), menus::item(NEXT_PROMPT), menus::item(SELECT_OUTPUT), MenuItem::Separator

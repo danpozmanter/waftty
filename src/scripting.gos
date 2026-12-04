@@ -1,0 +1,278 @@
+// What scripts ask of this waftty, answered from the application's loop:
+// the requests `control` hands over, and the events `waftty events` streams
+// as panes open, change state, change otherwise, and close. Private panes
+// are left out of all of it.
+
+use {
+    std::{errors, time}
+    std::encoding::json
+    gui::terminal::Command
+    activity
+    activity::{Pane, Seen, Signs}
+    control
+    control::{Captured, Event, Exited, Listing, Request}
+    model
+    model::{Model, Tab}
+}
+
+/// Answers the request `message` carries, or forgets a connection that went.
+pub fn handle(m: &mut Model, message: String) {
+    let Some(link) = m.control else { return }
+    let Some(e) = control::envelope(message) else { return }
+    if e.gone {
+        m.waits = m.waits.filter(|w| w.0 != e.id)
+        m.watchers = m.watchers.filter(|id| id != e.id)
+        return
+    }
+    if !m.settings.scripting {
+        link.last(e.id, control::failure("Scripts can't drive this waftty: Settings > Behavior turns it off"))
+        return
+    }
+    match answer(m, e.id, e.request) {
+        Ok(Some(line)) => link.last(e.id, line)
+        Ok(None) => {}
+        Err(why) => link.last(e.id, control::failure(why))
+    }
+}
+
+// The answer to request `r` from connection `id`; None for one that answers
+// later, as `wait` and `events` do.
+fn answer(m: &mut Model, id: i64, r: Request) -> Result<Option<String>, String> {
+    match r.op {
+        "list" => {
+            let mut panes = #[]
+            for w in 0..m.windows.len() {
+                for t in 0..m.windows[w].tabs.len() {
+                    if !m.windows[w].tabs[t].private { panes.push(pane_of(*m, w, t)) }
+                }
+            }
+            encoded(json::encode(Listing { panes }))
+        }
+        "events" => {
+            m.watchers.push(id)
+            if let Some(link) = m.control { link.line(id, control::done("")) }
+            Ok(None)
+        }
+        "run" => Ok(Some(run(m, r)?))
+        "wait" => {
+            let w, t = find(*m, r)?
+            let tab = m.windows[w].tabs[t]
+            match tab.exit {
+                Some(code) => encoded(json::encode(Exited { pane: tab.key, exit: code }))
+                None => {
+                    m.waits.push((id, tab.key))
+                    Ok(None)
+                }
+            }
+        }
+        "capture" => {
+            let w, t = find(*m, r)?
+            let tab = m.windows[w].tabs[t]
+            let text = captured(tab, r.scrollback).map_err(|e| f"{e}")?
+            encoded(json::encode(Captured { pane: tab.key, text }))
+        }
+        "send" => {
+            let w, t = find(*m, r)?
+            let tab = m.windows[w].tabs[t]
+            let text = if r.enter { r.text + "\r" } else { r.text }
+            let sent = if r.paste { tab.terminal.paste(text) } else { tab.terminal.input(text) }
+            sent.map_err(|e| f"{e}")?
+            Ok(Some(control::done(tab.key)))
+        }
+        "focus" => {
+            let w, t = find(*m, r)?
+            let key = m.windows[w].tabs[t].key
+            model::show_pane(m, w, key)
+            Ok(Some(control::done(key)))
+        }
+        "close" => {
+            let w, t = find(*m, r)?
+            let key = m.windows[w].tabs[t].key
+            model::close_tab(m, w, t)
+            Ok(Some(control::done(key)))
+        }
+        _ => Err(f"waftty does not know {r.op}; it knows {control::VERBS.join(", ")}")
+    }
+}
+
+fn encoded(line: Result<String, errors::Error>) -> Result<Option<String>, String> {
+    line.map(|l| Some(l)).map_err(|e| f"{e}")
+}
+
+// Opens a pane running `r`'s program where it asks, labelled and titled as
+// it asks, which stays open once the program exits so its output can be
+// read and its status waited for. The focus stays where it was unless `r`
+// asks for it.
+fn run(m: &mut Model, r: Request) -> Result<String, String> {
+    if !control::PLACES.contains(r.place) { return Err(f"run opens in a {control::PLACES.join(", ")}, not {r.place}") }
+    if !r.label.is_empty() && labelled(*m, r.label).is_some() { return Err(f"a pane is labelled {r.label} already; close it first") }
+    let near = find(*m, r).ok()
+    let w = match near {
+        Some(at) => at.0
+        None => m.windows.iter().position(|win| win.focused).unwrap_or(0)
+    }
+    let back = m.windows[w].active
+    let command = Command { program: r.program[0], args: r.program.iter().skip(1).collect(), cwd: if r.cwd.is_empty() { model::shell(*m).cwd } else { r.cwd }, env: #[] }
+    let opened = match r.place {
+        "window" => model::open_window(m, command)
+        "tab" => model::open_tab(m, w, command)
+        _ => {
+            // A split divides the pane it names, or the caller's.
+            if let Some(at) = near { model::focus_pane(m, w, m.windows[w].tabs[at.1].key) }
+            model::open_pane(m, w, command, r.place == "right")
+        }
+    }
+    opened.map_err(|e| f"{e}")?
+    let key = f"tab-{m.next - 1}"
+    let Some(at) = model::tab_location(*m, key) else { return Err("the pane closed as it opened") }
+    let pw, pt = at
+    m.windows[pw].tabs[pt].script_label = r.label
+    m.windows[pw].tabs[pt].hold = true
+    if !r.title.is_empty() { m.windows[pw].tabs[pt].fixed_title = r.title }
+    // The pane that had the focus gets it back, not the one its tab shows
+    // now, which a split makes the new pane.
+    if !r.focus && r.place != "window" { model::show_pane(m, w, back) }
+    Ok(control::done(key))
+}
+
+// The window and index of the pane labelled `label`.
+fn labelled(m: Model, label: String) -> Option<(i64, i64)> {
+    for w in 0..m.windows.len() {
+        if let Some(t) = m.windows[w].tabs.iter().position(|t| !t.private && t.script_label == label) { return Some((w, t)) }
+    }
+    None
+}
+
+// The window and index of the pane `r` names, by its label or its key, or
+// of the caller's own pane when it names none.
+fn find(m: Model, r: Request) -> Result<(i64, i64), String> {
+    let name = if r.target.is_empty() { r.caller } else { r.target }
+    if name.is_empty() { return Err("name a pane: this runs outside a waftty tab") }
+    if let Some(at) = labelled(m, name) { return Ok(at) }
+    match model::tab_location(m, name) {
+        Some(at) if !m.windows[at.0].tabs[at.1].private => Ok(at)
+        _ => Err(f"no pane is named {name}")
+    }
+}
+
+// `tab`'s screen as text, or with `scrollback` every row it keeps, a line
+// each, wrapped rows joined and trailing blanks dropped.
+fn captured(tab: Tab, scrollback: bool) -> Result<String, errors::Error> {
+    let rows = tab.terminal.rows()?
+    let screen = tab.terminal.snapshot()?.rows
+    let from = if scrollback { 0 } else { (rows.len() - screen).max(0) }
+    let mut lines = #[]
+    let mut line = String::new()
+    for i in from..rows.len() {
+        line += rows[i].text
+        if !rows[i].wrapped || i == rows.len() - 1 {
+            lines.push(line.trim_end())
+            line = String::new()
+        }
+    }
+    while lines.last() == Some("") { let _ = lines.pop() }
+    Ok(lines.map(|l| l + "\n").join(""))
+}
+
+/// Pane `t` of window `w` as scripts and Activity see it.
+pub fn pane_of(m: Model, w: i64, t: i64) -> Pane {
+    let win = m.windows[w]
+    let tab = win.tabs[t]
+    let signs = Signs { reported: tab.reported, watch: m.watches.get(tab.key), asked: tab.asked, attention: tab.attention, job: tab.job, agent: !model::agent_of(tab).is_empty(), exit: tab.exit }
+    Pane { pane: tab.key, label: tab.script_label, name: tab.label(), window: win.key, tab: win.leader_of(tab.key), title: tab.title, cwd: tab.cwd, program: tab.name, job: tab.job, state: activity::state(signs), exit: tab.exit, focused: win.active == tab.key }
+}
+
+/// Answers the connections waiting on pane `key`, whose program exited with
+/// `code`.
+pub fn exited(m: &mut Model, key: String, code: i64) {
+    let Some(link) = m.control else { return }
+    let waiting = m.waits.filter(|w| w.1 == key)
+    if waiting.is_empty() { return }
+    m.waits = m.waits.filter(|w| w.1 != key)
+    let Ok(line) = json::encode(Exited { pane: key, exit: code }) else { return }
+    for w in waiting { link.last(w.0, line) }
+}
+
+/// Brings what is known of every pane up to date after a message: since
+/// when each is in its state, the events `waftty events` streams, and the
+/// waits on panes that closed before their program exited.
+pub fn refresh(m: &mut Model) {
+    let now = time::unix_ms()
+    let mut seen: Map<String, Seen> = {}
+    let mut events = #[]
+    for w in 0..m.windows.len() {
+        for t in 0..m.windows[w].tabs.len() {
+            if m.windows[w].tabs[t].private { continue }
+            let p = pane_of(*m, w, t)
+            match m.activity.get(p.pane) {
+                None => {
+                    events.push(("opened", p))
+                    seen[p.pane] = Seen { pane: p, since: now }
+                }
+                Some(before) if before.pane.state != p.state => {
+                    events.push(("state", p))
+                    seen[p.pane] = Seen { pane: p, since: now }
+                }
+                Some(before) => {
+                    if before.pane != p { events.push(("changed", p)) }
+                    seen[p.pane] = Seen { pane: p, since: before.since }
+                }
+            }
+        }
+    }
+    for (key, before) in m.activity {
+        if !seen.contains_key(key) { events.push(("closed", before.pane)) }
+    }
+    m.activity = seen
+    let Some(link) = m.control else { return }
+    let mut open = #[]
+    for wait in m.waits {
+        if seen.contains_key(wait.1) { open.push(wait) } else { link.last(wait.0, control::failure(f"{wait.1} closed before its program exited")) }
+    }
+    m.waits = open
+    if m.watchers.is_empty() { return }
+    for e in events {
+        let Ok(line) = json::encode(Event { event: e.0, pane: e.1 }) else { continue }
+        for id in m.watchers { link.line(id, line) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use {
+        std::encoding::json
+        gui::terminal::Terminal
+        alerts
+        control
+        control::Route
+        model
+        settings::Settings
+        sessions
+    }
+
+    fn with_tab(key: String) -> model::Model {
+        let mut m = model::new(Settings::default())
+        m.windows[0].tabs.push(model::Tab { key, terminal: Terminal { id: 0 }, title: "", name: "sh", encoding: "", pinned: false, link: "", attention: false, fixed_title: "", hold: false, group: "", job: "", cwd: "/p", private: false, agent_since: 0, job_since: 0, session: sessions::Session::default(), reported: alerts::Reported::default() })
+        m.windows[0].active = key
+        m
+    }
+
+    #[test]
+    fn a_watcher_hears_only_what_changes_after_it_asks() {
+        let link, routes = control::detached()
+        let mut m = with_tab("tab-1")
+        m.control = Some(link)
+        super::refresh(&mut m)
+        assert(m.activity.contains_key("tab-1"))
+        super::handle(&mut m, json::encode(control::Envelope { id: 7, request: control::Request { op: "events" } }).unwrap_or(""))
+        super::refresh(&mut m)
+        m.windows[0].tabs[0].job = "make"
+        super::refresh(&mut m)
+        let mut lines = #[]
+        while let Some(r) = routes.try_recv() {
+            if let Route::Line(_, line) = r { lines.push(line) }
+        }
+        assert_eq(lines.len(), 2, f"{lines}")
+        assert(lines[1].starts_with("{\"event\":\"state\"") && lines[1].contains("\"state\":\"working\""), f"{lines}")
+    }
+}

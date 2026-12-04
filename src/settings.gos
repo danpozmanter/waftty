@@ -128,6 +128,9 @@ pub struct Settings {
     /// Whether programs may write the clipboard (OSC 52); they can never
     /// read it.
     pub clipboard_write: bool
+    /// Whether scripts and agents may drive waftty: `waftty run`, `wait`,
+    /// `capture`, `send`, `list`, `events`, `focus` and `close`.
+    pub scripting: bool
     /// The command a Ctrl+click on a file path runs in a new tab, with
     /// {path}, {line} and {col} filled in; empty opens the path with the
     /// desktop's opener.
@@ -166,7 +169,7 @@ impl Default for Settings {
         Settings {
             shell: "", directory: "", new_tabs: "current", encoding: encodings::DEFAULT, restore: false, columns: 90, rows: 28, remember_size: true, confirm_close: true
             font: "", font_size: 10.0, font_weight: 400, ligatures: true, font_features: "", font_variations: "", bold_font: "", bold_weight: 0, italic_font: "", bold_italic_font: "", scheme: schemes::SYSTEM, cursor: "block", cursor_blink: false, bold_bright: false, legible: true, padding: 4, opacity: 100, line_spacing: 1.0, scrollbar: "always", scrollbar_side: "right", menu_bar: true, tab_bar: "several"
-            scrollback: 1_000, scroll_on_output: false, scroll_on_keystroke: true, word_chars: WORD_CHARS, copy_on_select: false, confirm_paste: false, bell: "none", notifications: true, alerts: true, command_alerts: true, alert_after: 10, status_bar: false, status_every: 2, process_sort: "cpu", process_order: "descending", clipboard_write: true, editor: "", option_as_meta: false, input_method: "auto"
+            scrollback: 1_000, scroll_on_output: false, scroll_on_keystroke: true, word_chars: WORD_CHARS, copy_on_select: false, confirm_paste: false, bell: "none", notifications: true, alerts: true, command_alerts: true, alert_after: 10, status_bar: false, status_every: 2, process_sort: "cpu", process_order: "descending", clipboard_write: true, scripting: true, editor: "", option_as_meta: false, input_method: "auto"
             drop_down_key: "F12", drop_down_position: "top", drop_down_width: 100, drop_down_height: 50
             tile_main_side: "left", tile_main_share: 60, tile_columns: 0, tile_gap: 0, tile_keep: true, arrangements: ""
         }
@@ -266,7 +269,7 @@ fn values(s: Settings) -> Vec<(String, String)> {
         ("padding", f"{s.padding}"), ("opacity", f"{s.opacity}"), ("line_spacing", f"{s.line_spacing}"), ("scrollbar", s.scrollbar), ("scrollbar_side", s.scrollbar_side), ("menu_bar", flag(s.menu_bar)), ("tab_bar", s.tab_bar)
         ("scrollback", f"{s.scrollback}"), ("scroll_on_output", flag(s.scroll_on_output)), ("scroll_on_keystroke", flag(s.scroll_on_keystroke))
         ("word_chars", s.word_chars), ("copy_on_select", flag(s.copy_on_select)), ("confirm_paste", flag(s.confirm_paste))
-        ("bell", s.bell), ("notifications", flag(s.notifications)), ("clipboard_write", flag(s.clipboard_write))
+        ("bell", s.bell), ("notifications", flag(s.notifications)), ("clipboard_write", flag(s.clipboard_write)), ("scripting", flag(s.scripting))
         ("alerts", flag(s.alerts)), ("command_alerts", flag(s.command_alerts)), ("alert_after", f"{s.alert_after}"), ("status_bar", flag(s.status_bar)), ("status_every", f"{s.status_every}"), ("process_sort", s.process_sort), ("process_order", s.process_order)
         ("editor", s.editor), ("option_as_meta", flag(s.option_as_meta)), ("input_method", s.input_method)
         ("drop_down_key", s.drop_down_key), ("drop_down_position", s.drop_down_position), ("drop_down_width", f"{s.drop_down_width}"), ("drop_down_height", f"{s.drop_down_height}")
@@ -339,6 +342,7 @@ pub fn with_values(s: Settings, values: Map<String, String>) -> Settings {
     if let Some(v) = one_of(values, "bell", ["none", "flash", "sound"]) { out.bell = v }
     if let Some(v) = values.get("notifications").and_then(flag_of) { out.notifications = v }
     if let Some(v) = values.get("clipboard_write").and_then(flag_of) { out.clipboard_write = v }
+    if let Some(v) = values.get("scripting").and_then(flag_of) { out.scripting = v }
     if let Some(v) = values.get("alerts").and_then(flag_of) { out.alerts = v }
     // Before command alerts had a setting of their own, one setting turned
     // both kinds of alert on or off.
@@ -443,6 +447,7 @@ pub fn dialog(s: Settings, fonts: Vec<String>, offered: Vec<schemes::Entry>, reg
         field("process_sort", "Sort processes by", PreferenceKind::Choice(#[("cpu", "CPU"), ("memory", "Memory")]), s.process_sort, d.process_sort, "How Processes opens; click a column to sort by it.")
         field("process_order", "Process order", PreferenceKind::Choice(#[("descending", "Highest first"), ("ascending", "Lowest first")]), s.process_order, d.process_order, "")
         toggle("clipboard_write", "Let programs copy to the clipboard", s.clipboard_write, d.clipboard_write, "Programs can never read it.")
+        toggle("scripting", "Let scripts drive waftty", s.scripting, d.scripting, "The waftty run, wait, capture, send, list, events, focus and close commands, from programs you run.")
         field("editor", "Editor for file paths", PreferenceKind::Text, s.editor, d.editor, "Ctrl+click on a path runs it, as in vim +{line} {path}. Leave empty to open files with the desktop.")
     ]
     // Input methods reach X11 programs through XMODIFIERS.

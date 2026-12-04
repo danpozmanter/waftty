@@ -1,0 +1,155 @@
+// What each pane is doing, as Activity lists it and `waftty events` reports
+// it: waiting on the user, working, done, or idle at its prompt. Only what
+// programs say of themselves counts, as for alerts: the status they report
+// (OSC 7501), Claude Code's record of its state, a request for attention,
+// the job in front of the shell, and the program's exit.
+
+use {
+    alerts
+    alerts::{Reported, Watch}
+}
+
+pub const WAITING: String = "waiting"
+pub const WORKING: String = "working"
+pub const DONE: String = "done"
+pub const IDLE: String = "idle"
+
+/// The states in the order Activity lists them, with what it calls each.
+pub const STATES: [(String, String); 4] = [(WAITING, "Waiting on you"), (WORKING, "Working"), (DONE, "Done"), (IDLE, "Idle")]
+
+/// The timer that brings Activity's durations up to date while it shows.
+pub const TIMER: String = "activity"
+pub const TICK_MS: i64 = 1_000
+
+/// One pane, as scripts see it.
+#[derive(Debug, Default, PartialEq)]
+pub struct Pane {
+    /// The pane's key, which names it to every command.
+    pub pane: String
+    /// The label `waftty run --label` gave it; empty for none.
+    pub label: String
+    /// What the tab strip calls it.
+    pub name: String
+    pub window: String
+    /// The key of the strip tab it is a pane of, its own for a tab alone.
+    pub tab: String
+    /// The title its program set; empty until it sets one.
+    pub title: String
+    pub cwd: String
+    /// The program the pane runs, and the job in front of it, if any.
+    pub program: String
+    pub job: String
+    pub state: String
+    /// The status its program exited with, once it has.
+    pub exit: Option<i64>
+    /// The pane its window shows focused.
+    pub focused: bool
+}
+
+/// A pane as last seen, and since when, in milliseconds since the Unix
+/// epoch, it has been in its state.
+#[derive(Debug, Default, PartialEq)]
+pub struct Seen {
+    pub pane: Pane
+    pub since: i64
+}
+
+/// What a pane says it is doing: what its program reported, what Claude
+/// Code's record says (`watch`), whether it asked for the user, whether a
+/// finish or a bell went unseen (`attention`), the job in front of its shell
+/// and whether that is an agent, and the status it exited with.
+#[derive(Debug, Default, PartialEq)]
+pub struct Signs {
+    pub reported: Reported
+    pub watch: Option<Watch>
+    pub asked: bool
+    pub attention: bool
+    pub job: String
+    pub agent: bool
+    pub exit: Option<i64>
+}
+
+/// The state `signs` put a pane in. A program that waits on the user says so
+/// above all else; an agent works only while it says it does, since it sits
+/// in front of its shell between turns.
+pub fn state(signs: Signs) -> String {
+    if signs.exit.is_some() { return DONE }
+    let reported = signs.reported.records.map(|r| r.1)
+    let watched = signs.watch.map(|w| w.state).unwrap_or("")
+    if signs.asked || reported.contains("blocked") || watched == "waiting" { return WAITING }
+    if reported.contains("working") || watched == "busy" { return WORKING }
+    let last = reported.last().unwrap_or("")
+    if last == "done" || last == "error" || signs.attention { return DONE }
+    if !signs.job.is_empty() && !signs.agent { return WORKING }
+    IDLE
+}
+
+/// Where state `state` sits in Activity's order.
+pub fn rank(state: String) -> i64 {
+    STATES.iter().position(|s| s.0 == state).unwrap_or(STATES.len())
+}
+
+/// What Activity calls state `state`.
+pub fn state_text(state: String) -> String {
+    STATES.iter().find(|s| s.0 == state).map(|s| s.1).unwrap_or(state)
+}
+
+/// `seen` in the order Activity lists them: by state, then the longest in
+/// its state first.
+pub fn ordered(seen: Vec<Seen>) -> Vec<Seen> {
+    let mut out = seen
+    out.sort_by(|a, b| {
+        let by_state = rank(a.pane.state).cmp(rank(b.pane.state))
+        if by_state != 0 { by_state } else { a.since.cmp(b.since) }
+    })
+    out
+}
+
+/// How long a pane has been in its state at `now`, as Activity shows it.
+pub fn for_text(seen: Seen, now: i64) -> String {
+    alerts::duration_text(now - seen.since)
+}
+
+#[cfg(test)]
+mod tests {
+    use {
+        alerts::{Reported, Watch}
+        super::{Pane, Seen, Signs}
+    }
+
+    fn reporting(states: Vec<String>) -> Reported {
+        Reported { records: states.map(|s| ("", s)), reporting: true }
+    }
+
+    #[test]
+    fn a_program_waiting_on_the_user_shows_waiting_whatever_else_it_does() {
+        assert_eq(super::state(Signs { reported: reporting(#["working", "blocked"]), job: "codex", agent: true, ..Signs::default() }), super::WAITING)
+        assert_eq(super::state(Signs { watch: Some(Watch { pid: 4, state: "waiting" }), job: "claude", agent: true, ..Signs::default() }), super::WAITING)
+        assert_eq(super::state(Signs { asked: true, job: "make", ..Signs::default() }), super::WAITING)
+    }
+
+    #[test]
+    fn an_agent_works_only_while_it_says_so_and_a_command_while_it_runs() {
+        assert_eq(super::state(Signs { job: "claude", agent: true, watch: Some(Watch { pid: 4, state: "idle" }), ..Signs::default() }), super::IDLE)
+        assert_eq(super::state(Signs { job: "claude", agent: true, watch: Some(Watch { pid: 4, state: "busy" }), ..Signs::default() }), super::WORKING)
+        assert_eq(super::state(Signs { job: "pi", agent: true, ..Signs::default() }), super::IDLE)
+        assert_eq(super::state(Signs { job: "make", ..Signs::default() }), super::WORKING)
+        assert_eq(super::state(Signs::default()), super::IDLE)
+    }
+
+    #[test]
+    fn an_exit_a_finished_report_or_an_unseen_finish_is_done() {
+        assert_eq(super::state(Signs { exit: Some(2), asked: true, ..Signs::default() }), super::DONE)
+        assert_eq(super::state(Signs { reported: reporting(#["working", "done"]), job: "codex", agent: true, ..Signs::default() }), super::WORKING)
+        assert_eq(super::state(Signs { reported: reporting(#["done"]), job: "codex", agent: true, ..Signs::default() }), super::DONE)
+        assert_eq(super::state(Signs { attention: true, ..Signs::default() }), super::DONE)
+    }
+
+    #[test]
+    fn activity_lists_by_state_then_longest_waiting_first() {
+        let seen = |key: String, state: String, since: i64| Seen { pane: Pane { pane: key, state, ..Pane::default() }, since }
+        let listed = super::ordered(#[seen("a", super::IDLE, 1), seen("b", super::WAITING, 9), seen("c", super::WORKING, 2), seen("d", super::WAITING, 3)])
+        assert_eq(listed.map(|s| s.pane.pane), #["d", "b", "c", "a"])
+        assert_eq(super::state_text(super::WAITING), "Waiting on you")
+    }
+}

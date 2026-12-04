@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0 - Scripting and Activity
+
+- New `waftty run`, `wait`, `capture`, `send`, `list`, `events`, `focus` and `close` commands let scripts and agents drive waftty.
+- Activity (Ctrl+Shift+/, Cmd+Shift+A on macOS) shows which tabs are waiting on you, working, done or idle.
+- Settings > Behavior can turn scripting off.
+- Builds on windowing-gos 0.4.7, gui-engine-gos 0.8.0, and gui-gos 0.6.0. Requires Gossamer 0.87.4.
+
 ## 0.9.9 - Gossamer 0.87.3
 
 - Builds on windowing-gos 0.4.7, gui-engine-gos 0.8.0, and gui-gos 0.6.0. Requires Gossamer 0.87.3.

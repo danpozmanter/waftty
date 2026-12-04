@@ -5,6 +5,7 @@ use {
     gui
     gui::terminal::Command
     commands
+    control
     drop_down
     icon
     info
@@ -37,9 +38,10 @@ pub struct FirstTab {
 /// `--single-instance` windows share under the app id.
 pub const QUICK_INSTANCE: String = "dev.gossamer.waftty.Quick"
 
-fn init(s: Settings, first: Command, first_tab: FirstTab, restore: bool, program_env: Vec<(String, String)>) -> Model {
+fn init(s: Settings, first: Command, first_tab: FirstTab, restore: bool, program_env: Vec<(String, String)>, control: Option<control::Link>) -> Model {
     let mut m = model::new(s)
     m.program_env = program_env
+    m.control = control
     m.recent_dirs = recent::load()
     m.recent_sessions = sessions::load()
     m.desktop_font = settings::desktop_font()
@@ -95,10 +97,10 @@ fn reopen(m: &mut Model) {
 /// The application with settings `s`, its first tab running `first`; with
 /// `restore`, the windows and tabs saved at the last quit open after it.
 /// `instance` is the command line a `--single-instance` launch hands to the
-/// running instance.
-pub fn app(s: Settings, first: Command, first_tab: FirstTab, restore: bool, program_env: Vec<(String, String)>, instance: Option<Vec<String>>) -> gui::App<Model> {
+/// running instance, and `control` how scripts that drive it are answered.
+pub fn app(s: Settings, first: Command, first_tab: FirstTab, restore: bool, program_env: Vec<(String, String)>, instance: Option<Vec<String>>, control: Option<control::Link>) -> gui::App<Model> {
     let width, height = model::window_size(s, s.font_size)
-    let built = gui::application(info::NAME, info::APP_ID, || init(s, first, first_tab, restore, program_env), update::update, view::main)
+    let built = gui::application(info::NAME, info::APP_ID, || init(s, first, first_tab, restore, program_env, control), update::update, view::main)
         .size(width, height)
         .transparent(s.opacity < 100)
         .remember_size(s.remember_size)

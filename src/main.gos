@@ -4,11 +4,14 @@
 
 use {
     std::{env, errors, process}
+    std::sync::channel_unbounded
+    gui
     windowing::system
     application
     application::FirstTab
     cli
     console
+    control
     fixture
     info
     input_method
@@ -35,6 +38,7 @@ fn main() -> Result<(), errors::Error> {
             return Ok(())
         }
         Ok(cli::Invocation::Fixture) => return fixture::journey()
+        Ok(cli::Invocation::Drive(args)) => process::exit(control::drive(args))
         Ok(cli::Invocation::ShellIntegration(shell)) => {
             match shell_integration::script(shell) {
                 Some(script) => print(script)
@@ -76,5 +80,20 @@ fn main() -> Result<(), errors::Error> {
     // running waftty reads it as this process would have.
     let instance = if launch.single_instance && !launch.quick { Some(env::args()) } else { None }
     let first_tab = FirstTab { title: launch.title, hold: launch.hold, quick: launch.quick, quick_position: launch.quick_position }
-    application::app(s, first, first_tab, restore, program_env, instance).run()
+    // Scripts reach this waftty through a socket of its own, served once the
+    // session hands over the mailbox requests reach its loop through.
+    let server = match control::listen() {
+        Ok(listening) => Some(listening)
+        Err(why) => {
+            eprintln(f"{info::NAME}: scripts can't drive this waftty: {why}")
+            None
+        }
+    }
+    let mailboxes, mailbox = channel_unbounded::<gui::Mailbox>()
+    if let Some(listening) = server { let _ = spawn(|| control::serve(listening, mailbox)) }
+    let link = server.map(|listening| listening.link)
+    let ran = application::app(s, first, first_tab, restore, program_env, instance, link).on_mailbox(|handed| mailboxes.send(handed)).run()
+    mailboxes.close()
+    if let Some(listening) = server { control::stop(listening) }
+    ran
 }

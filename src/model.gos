@@ -12,7 +12,9 @@ use {
     gui::services
     gui::terminal::{Options, Span, Terminal}
     gui::widgets::find::FindBar
+    activity
     alerts
+    control
     encodings
     info
     panes
@@ -77,6 +79,14 @@ pub struct Tab {
     pub session: sessions::Session
     /// What the program in front reported of its status (OSC 7501).
     pub reported: alerts::Reported
+    /// The label `waftty run --label` gave the pane; empty for none.
+    pub script_label: String = ""
+    /// The status the tab's program exited with, once it has, for a tab
+    /// that stays open after it.
+    pub exit: Option<i64> = None
+    /// The program asked for the user's attention and has not withdrawn it,
+    /// nor has the user seen the tab since.
+    pub asked: bool = false
 }
 
 impl Tab {
@@ -144,6 +154,8 @@ pub struct Window {
     pub sessions: bool
     /// Whether Processes shows over the window's terminal.
     pub processes: bool
+    /// Whether Activity shows over the window's terminal.
+    pub activity: bool = false
     /// Every tab the window opens is private.
     pub private: bool
     /// How each split tab, by key, divides between its panes; a tab with
@@ -275,6 +287,20 @@ pub struct Model {
     pub watched_records: String
     /// The arrangement the windows are tiled in, if any.
     pub tiling: Tiling
+    /// How scripts that drive waftty are answered; None for a session no
+    /// script reaches.
+    pub control: Option<control::Link>
+    /// The connections waiting for a pane's program to exit, and the pane.
+    pub waits: Vec<(i64, String)>
+    /// The connections `waftty events` streams to.
+    pub watchers: Vec<i64>
+    /// Every pane as last seen, by key, for Activity and `waftty events`.
+    pub activity: Map<String, activity::Seen>
+    /// Whether Activity's timer runs.
+    pub activity_ticking: bool
+    /// Counts the changes to `activity` and the timer's ticks, so Activity
+    /// redraws for each.
+    pub activity_revision: i64
 }
 
 /// The arrangement the windows are tiled in.
@@ -334,6 +360,12 @@ pub fn new(s: Settings) -> Model {
         watches: {}
         watched_records: ""
         tiling: Tiling::default()
+        control: None
+        waits: #[]
+        watchers: #[]
+        activity: {}
+        activity_ticking: false
+        activity_revision: 0
     }
 }
 
@@ -415,11 +447,17 @@ fn start(m: &mut Model, command: gui::terminal::Command, group: String, private:
     named.env.push(("TERM_PROGRAM", info::NAME))
     named.env.push(("TERM_PROGRAM_VERSION", info::VERSION))
     for kv in m.program_env { named.env.push(kv) }
+    let key = f"tab-{m.next}"
+    // Scripts the program runs reach this waftty, and act on this pane when
+    // they name none.
+    if let Some(link) = m.control && !link.socket.is_empty() {
+        named.env.push((control::SOCKET_VAR, link.socket))
+        named.env.push((control::PANE_VAR, key))
+    }
     if let Err(why) = started.and_then(|_| terminal.spawn(named)) {
         terminal.close()
         return Err(errors::wrap(why, f"running {command.program}"))
     }
-    let key = f"tab-{m.next}"
     m.next += 1
     Ok(Tab { key, terminal, title: "", name: program_name(command.program), encoding: s.encoding, pinned: false, link: "", attention: false, fixed_title: "", hold: false, group, job: "", cwd: "", private, agent_since: if sessions::is_agent(program_name(command.program)) { time::unix_ms() - sessions::START_SLACK_MS } else { 0 }, job_since: 0, session: sessions::Session::default(), reported: alerts::Reported::default() })
 }
@@ -487,6 +525,14 @@ pub fn activate(m: &mut Model, w: i64, key: String) {
     gui::perform(Effect::FocusInWindow(m.windows[w].key, m.windows[w].tabs[at].view_id()))
 }
 
+/// Shows pane `key` of window `w` itself, focused, rather than the pane its
+/// tab last had focused.
+pub fn show_pane(m: &mut Model, w: i64, key: String) {
+    let Some(at) = m.windows[w].index_of(key) else { return }
+    focus_pane(m, w, key)
+    gui::perform(Effect::FocusInWindow(m.windows[w].key, m.windows[w].tabs[at].view_id()))
+}
+
 /// Makes pane `key` of window `w` the one its commands act on, as when it
 /// takes keyboard focus, remembering the pane it replaces.
 pub fn focus_pane(m: &mut Model, w: i64, key: String) {
@@ -498,6 +544,7 @@ pub fn focus_pane(m: &mut Model, w: i64, key: String) {
     let leader = m.windows[w].leader_of(key)
     if m.windows[w].layouts.contains_key(leader) { m.windows[w].pane_focus[leader] = key }
     m.windows[w].tabs[at].attention = false
+    m.windows[w].tabs[at].asked = false
     retitle(m, w)
 }
 

@@ -14,6 +14,8 @@ A tabbed terminal emulator for Linux, macOS, Windows and FreeBSD, written in
 - Recent folders (Ctrl+Shift+R) and private windows and tabs that leave no history.
 - Window tiling: a grid, columns, rows, or around a main window, kept tiled as windows open and close.
 - A quick terminal (`waftty --quick`) that a global shortcut (F12) shows and hides.
+- Scripts and agents drive it: `waftty run --label tests --split below -- make test`, then `waftty wait tests` and `waftty capture tests`.
+- Activity lists every tab as waiting on you, working, done or idle.
 - Settings for the shell, font, color schemes (imported from iTerm2, Windows Terminal, xfce4-terminal and base16), tiling and shortcuts.
 
 ## Install
@@ -29,7 +31,7 @@ Download a package from [Releases](https://github.com/danpozmanter/waftty/releas
 
 ## Build
 
-Needs Gossamer 0.87.3 or newer and Rust 1.95.0 through rustup.
+Needs Gossamer 0.87.4 or newer and Rust 1.95.0 through rustup.
 
 ```sh
 gos fetch
