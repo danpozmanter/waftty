@@ -233,7 +233,11 @@ pub fn read_line(id: i64) -> io::Result<Option<String>> {
                 "a control line is longer than waftty reads",
             ));
         }
-        let n = (&c.stream).read(&mut chunk)?;
+        let n = match (&c.stream).read(&mut chunk) {
+            Ok(n) => n,
+            Err(e) if shut_down(&e) => 0,
+            Err(e) => return Err(e),
+        };
         if n == 0 {
             if pending.is_empty() {
                 return Ok(None);
@@ -243,6 +247,18 @@ pub fn read_line(id: i64) -> io::Result<Option<String>> {
         }
         pending.extend_from_slice(&chunk[..n]);
     }
+}
+
+// Windows answers a read on a connection `stop` shut down with WSAESHUTDOWN,
+// where Unix answers the end of the stream.
+#[cfg(windows)]
+fn shut_down(e: &io::Error) -> bool {
+    e.raw_os_error() == Some(windows_sys::Win32::Networking::WinSock::WSAESHUTDOWN)
+}
+
+#[cfg(not(windows))]
+fn shut_down(_: &io::Error) -> bool {
+    false
 }
 
 fn text(bytes: Vec<u8>) -> io::Result<String> {
