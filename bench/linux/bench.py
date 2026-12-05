@@ -399,6 +399,10 @@ def monitor_connected():
 def launch(term, cmd):
     home = config_home(term)
     env = dict(os.environ, XDG_CONFIG_HOME=home)
+    # A startup id or activation token names the launch of whatever started this
+    # run; a window claiming that old launch is refused focus and stacked below.
+    env.pop("DESKTOP_STARTUP_ID", None)
+    env.pop("XDG_ACTIVATION_TOKEN", None)
     if term == "guake":
         env["GSETTINGS_BACKEND"] = "keyfile"
     # Without a monitor there is no vblank: a GL terminal synced to it would
@@ -989,6 +993,8 @@ def measure(terms, runs, out, only):
     meta.pop("finished", None)
     meta.update({"platform": "linux", "scrollback": SCROLLBACK, "window": [W, H],
                  "vsync_off": not monitor_connected()})
+    # Recorded before measuring, so a run that stops early names the builds it measured.
+    meta.setdefault("versions", {}).update({label_of(t): v for t, v in versions(terms).items()})
     out.write_text(json.dumps(results, indent=1))
 
     def put(term, key, value):
@@ -1034,7 +1040,6 @@ def measure(terms, runs, out, only):
     meta = results["_meta"]
     took = round(time.monotonic() - started)
     meta.update({"run_seconds": took, "finished": time.strftime("%Y-%m-%d %H:%M %Z")})
-    meta.setdefault("versions", {}).update({label_of(t): v for t, v in versions(terms).items()})
     results["_meta"] = meta
     out.write_text(json.dumps(results, indent=1))
     print(f"done in {duration(took)}")
@@ -1051,6 +1056,52 @@ def versions(terms):
         except OSError:
             out[term] = ""
     return out
+
+
+def ancestors():
+    """This process and every process above it, up to init."""
+    pids, pid = set(), os.getpid()
+    while pid > 1:
+        pids.add(pid)
+        pid = int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+    return pids
+
+
+def minimize_own_terminal():
+    """Minimizes the shown windows of the terminal this run was started from, which
+    would otherwise share the desktop with the windows under test, and answers them."""
+    prop = root.get_full_property(A("_NET_CLIENT_LIST"), X.AnyPropertyType)
+    mine = ancestors()
+    shown = []
+    for w in prop.value if prop else []:
+        o = d.create_resource_object("window", w)
+        try:
+            p = o.get_full_property(A("_NET_WM_PID"), X.AnyPropertyType)
+            if p and p.value[0] in mine and o.get_attributes().map_state == X.IsViewable:
+                o.change_attributes(event_mask=X.StructureNotifyMask)
+                shown.append(o)
+        except error.BadWindow:
+            continue
+    for o in shown:
+        ev = protocol.event.ClientMessage(window=o, client_type=A("WM_CHANGE_STATE"),
+                                          data=(32, [3, 0, 0, 0, 0]))  # IconicState
+        root.send_event(ev, event_mask=X.SubstructureRedirectMask | X.SubstructureNotifyMask)
+    d.sync()
+    for o in shown:
+        while o.get_attributes().map_state == X.IsViewable:
+            d.next_event()
+    return shown
+
+
+def restore(windows):
+    for o in windows:
+        try:
+            ev = protocol.event.ClientMessage(window=o, client_type=A("_NET_ACTIVE_WINDOW"),
+                                              data=(32, [2, X.CurrentTime, 0, 0, 0]))
+            root.send_event(ev, event_mask=X.SubstructureRedirectMask | X.SubstructureNotifyMask)
+        except error.BadWindow:
+            continue
+    d.sync()
 
 
 def main():
@@ -1089,10 +1140,27 @@ def main():
     # A terminal left from an interrupted run would take this run's windows:
     # waftty and others hand a new launch to the instance already running.
     end_leftovers()
+    # The user's own waftty windows map the installed executable too, and PSS
+    # would split its code pages with them. A copy of its own is mapped by
+    # nothing else, as every other terminal's executable is.
+    if any(program(t) == WAFTTY for t in terms):
+        private = OUT / "run" / "waftty"
+        staged = private.with_suffix(".new")
+        shutil.copy2(shutil.which(WAFTTY), staged)
+        os.replace(staged, private)
+        WAFTTY = str(private)
+    # The desktop's idle timer would turn the monitor off partway through, which
+    # changes how vblank-paced terminals draw. kde-inhibit holds it off while its
+    # command runs, and `tail --pid` runs exactly as long as this process.
+    if shutil.which("kde-inhibit"):
+        subprocess.Popen(["kde-inhibit", "--power", "--screenSaver", "tail", f"--pid={os.getpid()}",
+                          "-f", "/dev/null"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    hidden = minimize_own_terminal()
     try:
         measure(terms, a.runs, a.out, {k for k in a.only.split(",") if k})
     finally:
         end_leftovers()
+        restore(hidden)
 
 
 def end_leftovers():

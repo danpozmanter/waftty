@@ -1,6 +1,6 @@
 ---
 title: waftty - a light, tabbed terminal for Linux, macOS and Windows
-description: waftty is a tabbed terminal emulator for Linux, macOS and Windows. About 20 MB of memory and no CPU at idle, with a command palette, private windows and tabs, find in scrollback, shell integration, links, color schemes and 36 character sets.
+description: waftty is a tabbed terminal emulator for Linux, macOS and Windows. Low memory and no CPU at idle, scriptable by coding agents, with a command palette, private windows and tabs, find in scrollback, shell integration, links, color schemes and 36 character sets.
 ---
 
 <div class="hero" markdown>
@@ -53,17 +53,17 @@ Smooth terminal output and responsive typing, even when commands produce large a
 
 <div class="feature" markdown>
 
-### Image Support
+### Scriptable by Agents
 
-Display images directly in your terminal with support for modern graphics protocols like kitty.
+Coding agents and scripts can drive waftty: open panes, run commands, type into them and read their output. Activity shows which tabs are waiting on you.
 
 </div>
 
 <div class="feature" markdown>
 
-### Keyboard-First Navigation
+### Shell-Aware
 
-Copy text with Vim-style keyboard navigation, jump directly to links and file paths, and search your scrollback without reaching for the mouse.
+Jump between prompts, select a command's output, and get an alert when a long command finishes or an agent needs you.
 
 </div>
 
@@ -71,7 +71,15 @@ Copy text with Vim-style keyboard navigation, jump directly to links and file pa
 
 ### Command Palette
 
-Ctrl+Shift+P (Cmd+Shift+P on macOS) runs any command by typing the start of its name, and Ctrl+Shift+R goes back to a recent directory. The menu bar can stay hidden.
+Ctrl+Shift+P (Cmd+Shift+P on macOS) runs any command by typing the start of its name, and Ctrl+Shift+R goes back to a recent directory.
+
+</div>
+
+<div class="feature" markdown>
+
+### Keyboard-First
+
+Copy text with Vim-style keys, jump to links and file paths, and search your scrollback without reaching for the mouse.
 
 </div>
 
@@ -85,9 +93,9 @@ Open a private window or tab to work in a temporary directory or run dangerous c
 
 <div class="feature" markdown>
 
-### Shell-Aware and Agent-Ready
+### Image Support
 
-Jump between command prompts, select command output, and get alerted when a long command finishes or a coding agent such as Codex, Claude Code, pi or mini-swe-agent needs you. Activity shows every tab waiting on you, working or done, and scripts drive waftty with `waftty run`, `wait` and `capture`.
+Display images directly in your terminal with support for modern graphics protocols like kitty.
 
 </div>
 
