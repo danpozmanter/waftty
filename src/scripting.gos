@@ -225,11 +225,10 @@ pub fn refresh(m: &mut Model) {
     }
     m.activity = seen
     let Some(link) = m.control else { return }
-    let mut open = #[]
-    for wait in m.waits {
-        if seen.contains_key(wait.1) { open.push(wait) } else { link.last(wait.0, control::failure(f"{wait.1} closed before its program exited")) }
+    for wait in m.waits.filter(|w| !m.activity.contains_key(w.1)) {
+        link.last(wait.0, control::failure(f"{wait.1} closed before its program exited"))
     }
-    m.waits = open
+    m.waits = m.waits.filter(|w| m.activity.contains_key(w.1))
     if m.watchers.is_empty() { return }
     for e in events {
         let Ok(line) = json::encode(Event { event: e.0, pane: e.1 }) else { continue }
@@ -274,5 +273,21 @@ mod tests {
         }
         assert_eq(lines.len(), 2, f"{lines}")
         assert(lines[1].starts_with("{\"event\":\"state\"") && lines[1].contains("\"state\":\"working\""), f"{lines}")
+    }
+
+    #[test]
+    fn a_wait_on_a_pane_that_closed_fails_and_the_rest_stay() {
+        let link, routes = control::detached()
+        let mut m = with_tab("tab-1")
+        m.control = Some(link)
+        m.waits = #[(3, "tab-1"), (4, "tab-9")]
+        super::refresh(&mut m)
+        assert(m.activity.contains_key("tab-1"), f"{m.activity}")
+        assert_eq(m.waits, #[(3, "tab-1")])
+        let mut lines = #[]
+        while let Some(r) = routes.try_recv() {
+            if let Route::Line(id, line) = r { lines.push((id, line)) }
+        }
+        assert_eq(lines, #[(4, control::failure("tab-9 closed before its program exited"))])
     }
 }

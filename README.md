@@ -31,7 +31,7 @@ Download a package from [Releases](https://github.com/danpozmanter/waftty/releas
 
 ## Build
 
-Needs Gossamer 0.87.4 or newer and Rust 1.95.0 through rustup.
+Needs Gossamer 0.89.0 or newer and Rust 1.95.0 through rustup.
 
 ```sh
 gos fetch
