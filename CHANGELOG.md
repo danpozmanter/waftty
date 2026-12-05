@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.2 - Programs open in front
+
+- Windows of programs started from a waftty shell open in front instead of behind other windows.
+- Builds on windowing-gos 0.4.7, gui-engine-gos 0.8.1, and gui-gos 0.6.1. Requires Gossamer 0.89.0.
+
 ## 0.10.1 - Gossamer 0.89.0
 
 - Builds on windowing-gos 0.4.7, gui-engine-gos 0.8.0, and gui-gos 0.6.0. Requires Gossamer 0.89.0.

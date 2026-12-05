@@ -787,8 +787,8 @@ pub fn journey() -> Result<(), errors::Error> {
     let sent = ask(&mut s, routes, 8, Request { op: "send", caller: "tab-1", text: "echo sent-by-$((40 + 2))", enter: true }, false, 1, &mut events)?
     require(sent == #[control::done("tab-1")], f"send answered {sent}")?
     await_text(&mut s, 0, "sent-by-42")?
-    let opened = events.filter(|e| e.contains("\"event\":\"opened\"") && e.contains(f"\"pane\":\"{job}\""))
-    require(opened.len() == 1 && events.any(|e| e.contains("\"event\":\"state\"") && e.contains("\"state\":\"done\"") && e.contains("\"exit\":3")), f"events streamed {events}")?
+    let job_opened = events.filter(|e| e.contains("\"event\":\"opened\"") && e.contains(f"\"pane\":\"{job}\""))
+    require(job_opened.len() == 1 && events.any(|e| e.contains("\"event\":\"state\"") && e.contains("\"state\":\"done\"") && e.contains("\"exit\":3")), f"events streamed {events}")?
     println("scripts: events streamed as a script's pane opened and its program finished; run split the caller's pane below it under a label, keeping the focus; wait answered its exit status, capture its screen, send typed a command into the caller's pane; a missing pane and a label in use were refused")
 
     shortcut(&mut s, commands::ACTIVITY)?
