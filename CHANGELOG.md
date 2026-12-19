@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.3 - Focus reports
+
+- vim and other programs that track focus recheck their files when you switch back to waftty.
+- Builds on windowing-gos 0.4.8, gui-engine-gos 0.8.2, gui-gos 0.6.2, and wezterm-lite 0.1.11. Requires Gossamer 0.93.6.
+
 ## 0.10.2 - Programs open in front
 
 - Windows of programs started from a waftty shell open in front instead of behind other windows.

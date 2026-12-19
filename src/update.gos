@@ -1202,7 +1202,7 @@ mod tests {
             _ => None
         })
         assert(!focused.is_empty())
-        assert(focused.iter().all(|id| *id == opened), f"focus went elsewhere on the way: {focused:?}")
+        assert(focused.iter().all(|id| id == opened), f"focus went elsewhere on the way: {focused:?}")
         for tab in m.windows[0].tabs { tab.terminal.close() }
     }
 
