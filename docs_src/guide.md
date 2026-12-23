@@ -304,6 +304,15 @@ at login. Launching it again while it runs shows the running one.
 whole words and regular expressions, and shows how many matches it found.
 The search field offers your earlier searches.
 
+## Selecting Text
+
+Drag to select, double-click for a word, triple-click for a line. To select
+more than the screen shows, turn the wheel while dragging, or drag past the
+top or bottom edge: the view scrolls, faster the farther out the pointer is.
+++shift++ and a click move the end of a selection, so you can also select the
+first word, scroll, and ++shift++-click where the text ends. **Edit > Select
+All** takes the whole scrollback.
+
 ## Copy Mode
 
 **Terminal > Copy Mode** selects and copies text without the mouse, anywhere

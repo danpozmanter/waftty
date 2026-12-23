@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.4 - Selecting through the scrollback
+
+- A selection grows as you scroll: turn the wheel while dragging, or drag past the top or bottom edge, faster the farther out. Shift+click moves its end.
+- A selection stays on its text when you scroll or new output arrives.
+- Select All selects the whole scrollback, not just the screen, and Select Last Command Output takes all of the output, down to its last character.
+- Scrolling no longer jumps toward the newest output when more arrived while you were scrolled back.
+- Builds on windowing-gos 0.4.8, gui-engine-gos 0.8.3, gui-gos 0.6.3, and wezterm-lite 0.1.11. Requires Gossamer 0.94.2.
+
 ## 0.10.3 - Focus reports
 
 - vim and other programs that track focus recheck their files when you switch back to waftty.

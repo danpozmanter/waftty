@@ -377,6 +377,12 @@ pub fn journey() -> Result<(), errors::Error> {
     s.flush()?
     shortcut(&mut s, commands::COPY)?
     require(clipboard::text().starts_with("1\n2\n3"), f"Select Last Output copied {clipboard::text()}")?
+    require(clipboard::text().contains("\n199\n200"), f"Select Last Output left out the end of the output: {clipboard::text()}")?
+    shortcut(&mut s, commands::SELECT_ALL)?
+    shortcut(&mut s, commands::COPY)?
+    let everything = clipboard::text()
+    require(everything.contains("seq 200\n1\n2\n3\n") && everything.contains("\n199\n200\n"), f"Select All left out scrollback: {everything}")?
+    println("select all: Select All and Copy took the scrollback and the screen")
     println("prompts: Previous Prompt showed the marked prompt, Next Prompt the live screen, and Select Last Output took the last command's output")
     // Later steps read the screen, so it ends as it began, with "plain".
     // The view shows the selected output scrolled back, and the shell waits
