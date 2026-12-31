@@ -134,6 +134,7 @@ pub fn update(m: Model, msg: UiMsg) -> Model {
                 if focused && let Some(t) = n.windows[w].index_of(n.windows[w].active) {
                     n.windows[w].tabs[t].attention = false
                     n.windows[w].tabs[t].asked = false
+                    n.windows[w].tabs[t].noted = ""
                 }
             }
         }
@@ -874,9 +875,13 @@ fn terminal_event(m: &mut Model, id: i64, event: Event) {
         }
         Event::Notify(title, body) => {
             if !m.windows[w].tabs[t].reported.reporting {
-                if m.settings.notifications && !in_front(*m, w, t) {
-                    let heading = if title.is_empty() { m.windows[w].tabs[t].label() } else { title }
-                    gui::perform(Effect::Notify { id: f"notify:{m.windows[w].tabs[t].key}", title: heading, body, urgency: Urgency::Normal })
+                let said = alerts::said(title, body)
+                if !in_front(*m, w, t) && !alerts::repeats(m.windows[w].tabs[t].noted, said) {
+                    if m.settings.notifications {
+                        let heading = if title.is_empty() { m.windows[w].tabs[t].label() } else { title }
+                        gui::perform(Effect::Notify { id: f"notify:{m.windows[w].tabs[t].key}", title: heading, body, urgency: Urgency::Normal })
+                    }
+                    m.windows[w].tabs[t].noted = said
                 }
                 call_attention(m, w, t)
             }
@@ -886,6 +891,7 @@ fn terminal_event(m: &mut Model, id: i64, event: Event) {
             m.windows[w].tabs[t].asked = asked && !in_front(*m, w, t)
             if !asked {
                 m.windows[w].tabs[t].attention = false
+                m.windows[w].tabs[t].noted = ""
             } else if m.settings.alerts {
                 let tab = m.windows[w].tabs[t]
                 needs_you(m, w, t, if tab.job.is_empty() { tab.name } else { tab.job }, "attention requested")
@@ -1075,6 +1081,7 @@ mod tests {
     use std::fs
 
     use gui::UiMsg
+    use gui::terminal::Event
     use gui::services
 
     use commands
@@ -1203,6 +1210,33 @@ mod tests {
         })
         assert(!focused.is_empty())
         assert(focused.iter().all(|id| id == opened), f"focus went elsewhere on the way: {focused:?}")
+        for tab in m.windows[0].tabs { tab.terminal.close() }
+    }
+
+    #[test]
+    fn a_notification_sent_in_two_sequences_shows_once() {
+        let mut m = model::new(Settings::default())
+        let opened = model::open_tab(&mut m, 0, model::shell(m))
+        assert(opened.is_ok())
+        m.windows[0].focused = false
+        let key = m.windows[0].active
+        let id = m.windows[0].tabs.iter().find(|t| t.key == key).map(|t| t.terminal.id).unwrap_or(0)
+        let shown = || gui::app::effects::take().filter(|e| match e {
+            gui::Effect::Notify { .. } => true
+            _ => false
+        }).len()
+        let _ = gui::app::effects::take()
+        // OSC 777 carries a title and OSC 9 none.
+        m = super::update(m, UiMsg::Terminal(id, Event::Notify("agent", "Permission needed: Publish")))
+        m = super::update(m, UiMsg::Terminal(id, Event::Notify("", "Permission needed: Publish")))
+        assert_eq(shown(), 1)
+        m = super::update(m, UiMsg::Terminal(id, Event::Notify("agent", "Permission needed: Deploy")))
+        assert_eq(shown(), 1)
+        // Once the user has seen the tab, the same words notify again.
+        m = super::update(m, UiMsg::WindowFocusChanged(m.windows[0].key, true))
+        m = super::update(m, UiMsg::WindowFocusChanged(m.windows[0].key, false))
+        m = super::update(m, UiMsg::Terminal(id, Event::Notify("agent", "Permission needed: Deploy")))
+        assert_eq(shown(), 1)
         for tab in m.windows[0].tabs { tab.terminal.close() }
     }
 

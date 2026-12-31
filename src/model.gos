@@ -87,6 +87,9 @@ pub struct Tab {
     /// The program asked for the user's attention and has not withdrawn it,
     /// nor has the user seen the tab since.
     pub asked: bool = false
+    /// What the notification the tab showed last said, while the user has
+    /// not seen the tab since; empty otherwise.
+    pub noted: String = ""
 }
 
 impl Tab {
@@ -545,6 +548,7 @@ pub fn focus_pane(m: &mut Model, w: i64, key: String) {
     if m.windows[w].layouts.contains_key(leader) { m.windows[w].pane_focus[leader] = key }
     m.windows[w].tabs[at].attention = false
     m.windows[w].tabs[at].asked = false
+    m.windows[w].tabs[at].noted = ""
     retitle(m, w)
 }
 

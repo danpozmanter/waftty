@@ -455,7 +455,10 @@ itself says:
     ```
 
 A program that reports its status alerts through those reports alone, so
-its bells and notifications do not mark the tab as well. Settings >
+its bells and notifications do not mark the tab as well. A program that
+posts one message as several kinds of notification, to reach whichever a
+terminal reads, shows it once: a hidden tab does not repeat the notification
+it showed last until you have looked at the tab. Settings >
 Behavior turns these alerts off, and long command alerts apart from them;
 see [Alerts](#alerts).
 

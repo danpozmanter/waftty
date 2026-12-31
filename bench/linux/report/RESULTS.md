@@ -1,11 +1,11 @@
 # Terminal benchmark
 
-Scrollback 10000 lines, window [1000, 700], vsync off: False. The run took 23m 46s, finishing 2026-12-05 16:32 EST.
+Scrollback 10000 lines, window [1000, 700], vsync off: False. The run took 23m 48s, finishing 2026-12-08 02:34 EST.
 
 | Terminal | Version |
 | --- | --- |
-| waftty | waftty 0.10.2 |
-| waftty quick | waftty 0.10.2 |
+| waftty | waftty 0.10.3 |
+| waftty quick | waftty 0.10.3 |
 | xfce4-terminal | xfce4-terminal 1.1.3 (Xfce 4.18) |
 | guake | Guake Terminal: 3.10 |
 | alacritty | alacritty 0.13.2 |
@@ -24,15 +24,15 @@ PSS shares each library page among the processes that map it; USS is the termina
 
 | Terminal | Idle PSS | Idle USS | Heavy PSS | Heavy USS | Idle, cursor rested | Heavy, cursor rested | X server pixmaps | GPU |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| waftty | 25.6 MiB | 24.1 MiB | 32.6 MiB | 31.1 MiB | 25.6 MiB | 32.6 MiB | 0.0 MiB | 0 MiB |
-| waftty quick | 26.8 MiB | 25.3 MiB | 33.9 MiB | 32.4 MiB | 26.8 MiB | 33.9 MiB | 0.0 MiB | 0 MiB |
-| xfce4-terminal | 12.4 MiB | 8.1 MiB | 23.0 MiB | 18.6 MiB | 12.4 MiB | 23.0 MiB | 0.1 MiB | 0 MiB |
-| guake | 42.7 MiB | 35.0 MiB | 49.5 MiB | 41.7 MiB | 42.7 MiB | 49.5 MiB | 0.0 MiB | 0 MiB |
-| alacritty | 51.3 MiB | 35.8 MiB | 69.8 MiB | 54.2 MiB | 51.3 MiB | 69.8 MiB | 0.0 MiB | 9 MiB |
-| kitty | 65.4 MiB | 46.0 MiB | 91.0 MiB | 71.7 MiB | 67.4 MiB | 91.0 MiB | 0.0 MiB | 3 MiB |
-| ghostty | 144.3 MiB | 107.9 MiB | 147.8 MiB | 111.4 MiB | 142.3 MiB | 147.8 MiB | 1.0 MiB | 44 MiB |
-| wezterm | 102.1 MiB | 69.2 MiB | 131.8 MiB | 98.9 MiB | 105.9 MiB | 135.6 MiB | 0.0 MiB | 3 MiB |
-| rio | 114.3 MiB | 81.9 MiB | 135.0 MiB | 102.6 MiB | 114.3 MiB | 135.0 MiB | 0.0 MiB | 14 MiB |
+| waftty | 30.4 MiB | 28.9 MiB | 37.8 MiB | 36.3 MiB | 30.4 MiB | 37.8 MiB | 0.0 MiB | 0 MiB |
+| waftty quick | 30.4 MiB | 28.9 MiB | 37.9 MiB | 36.4 MiB | 30.4 MiB | 37.9 MiB | 0.0 MiB | 0 MiB |
+| xfce4-terminal | 13.5 MiB | 10.2 MiB | 25.4 MiB | 22.1 MiB | 13.5 MiB | 25.4 MiB | 0.1 MiB | 0 MiB |
+| guake | 44.9 MiB | 39.8 MiB | 57.3 MiB | 52.2 MiB | 44.9 MiB | 57.3 MiB | 0.0 MiB | 0 MiB |
+| alacritty | 58.8 MiB | 56.4 MiB | 77.4 MiB | 75.0 MiB | 58.8 MiB | 77.4 MiB | 0.0 MiB | 9 MiB |
+| kitty | 74.3 MiB | 71.2 MiB | 99.6 MiB | 96.5 MiB | 76.3 MiB | 99.6 MiB | 0.0 MiB | 3 MiB |
+| ghostty | 171.8 MiB | 165.9 MiB | 172.9 MiB | 167.0 MiB | 169.8 MiB | 172.9 MiB | 1.0 MiB | 43 MiB |
+| wezterm | 126.7 MiB | 122.5 MiB | 155.8 MiB | 151.6 MiB | 129.6 MiB | 158.6 MiB | 0.0 MiB | 3 MiB |
+| rio | 134.0 MiB | 130.4 MiB | 154.9 MiB | 151.3 MiB | 134.0 MiB | 154.9 MiB | 0.0 MiB | 14 MiB |
 
 ### Where the memory comes from
 
@@ -42,27 +42,27 @@ Each figure is the PSS of the terminal's own processes after 40 MiB of output. L
 
 | Terminal | Processes counted (MiB) | Left out (MiB) |
 | --- | --- | --- |
-| waftty | waftty 32.6 | sleep 0.1 |
-| waftty quick | waftty 33.9 | sleep 0.1 |
-| xfce4-terminal | xfce4-terminal 23.0 | sleep 0.1 |
-| guake | guake 49.5 | sh 0.2, sleep 0.1 |
-| alacritty | alacritty 69.8 | sleep 0.1 |
-| kitty | kitty 91.0 | sleep 0.1 |
-| ghostty | ghostty 147.8 | sleep 0.1 |
-| wezterm | wezterm-gui 131.8 | sleep 0.1 |
-| rio | rio 135.0 | sleep 0.1 |
+| waftty | waftty 37.8 | sleep 0.1 |
+| waftty quick | waftty 37.9 | sleep 0.1 |
+| xfce4-terminal | xfce4-terminal 25.4 | sleep 0.1 |
+| guake | guake 57.3 | sh 0.2, sleep 0.1 |
+| alacritty | alacritty 77.4 | sleep 0.1 |
+| kitty | kitty 99.6 | sleep 0.1 |
+| ghostty | ghostty 172.9 | sleep 0.1 |
+| wezterm | wezterm-gui 155.8 | sleep 0.1 |
+| rio | rio 154.9 | sleep 0.1 |
 
 | Terminal | Private data (heap, scrollback) | Code and libraries | Shared memory | X server pixmaps | GPU memory | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| waftty | 12.1 MiB | 19.2 MiB | 1.3 MiB | 0.0 MiB | 0.0 MiB | 32.6 MiB |
-| waftty quick | 12.2 MiB | 20.4 MiB | 1.3 MiB | 0.0 MiB | 0.0 MiB | 33.9 MiB |
-| xfce4-terminal | 17.4 MiB | 5.6 MiB | 0.1 MiB | 0.1 MiB | 0.0 MiB | 23.1 MiB |
-| guake | 34.4 MiB | 15.1 MiB | 0.0 MiB | 0.0 MiB | 0.0 MiB | 49.5 MiB |
-| alacritty | 35.1 MiB | 34.6 MiB | 0.0 MiB | 0.0 MiB | 9.0 MiB | 78.8 MiB |
-| kitty | 58.8 MiB | 32.2 MiB | 0.0 MiB | 0.0 MiB | 3.0 MiB | 94.0 MiB |
-| ghostty | 60.5 MiB | 86.3 MiB | 1.0 MiB | 1.0 MiB | 44.0 MiB | 192.8 MiB |
-| wezterm | 57.8 MiB | 74.0 MiB | 0.0 MiB | 0.0 MiB | 3.0 MiB | 134.8 MiB |
-| rio | 50.4 MiB | 84.6 MiB | 0.0 MiB | 0.0 MiB | 14.0 MiB | 149.0 MiB |
+| waftty | 12.8 MiB | 23.7 MiB | 1.3 MiB | 0.0 MiB | 0.0 MiB | 37.8 MiB |
+| waftty quick | 12.5 MiB | 24.0 MiB | 1.3 MiB | 0.0 MiB | 0.0 MiB | 37.9 MiB |
+| xfce4-terminal | 18.9 MiB | 6.4 MiB | 0.1 MiB | 0.1 MiB | 0.0 MiB | 25.5 MiB |
+| guake | 40.2 MiB | 17.1 MiB | 0.0 MiB | 0.0 MiB | 0.0 MiB | 57.3 MiB |
+| alacritty | 35.1 MiB | 42.3 MiB | 0.0 MiB | 0.0 MiB | 9.0 MiB | 86.4 MiB |
+| kitty | 58.3 MiB | 41.3 MiB | 0.0 MiB | 0.0 MiB | 3.0 MiB | 102.6 MiB |
+| ghostty | 59.9 MiB | 111.9 MiB | 1.0 MiB | 1.0 MiB | 44.0 MiB | 217.9 MiB |
+| wezterm | 57.1 MiB | 98.7 MiB | 0.0 MiB | 0.0 MiB | 3.0 MiB | 158.8 MiB |
+| rio | 50.4 MiB | 104.6 MiB | 0.0 MiB | 0.0 MiB | 14.0 MiB | 168.9 MiB |
 
 ## Throughput
 
@@ -74,15 +74,15 @@ Each figure is the PSS of the terminal's own processes after 40 MiB of output. L
 
 | Terminal | Frames/s | Median gap | p99 gap | Longest gap | Echo median | Echo p95 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| waftty | 112 | 9 ms | 12 ms | 13 ms | 9.1 ms | 13.9 ms |
-| waftty quick | 113 | 9 ms | 11 ms | 13 ms | 8.4 ms | 11.4 ms |
-| xfce4-terminal | 10 | 104 ms | 126 ms | 126 ms | 56.7 ms | 143.7 ms |
-| guake | 10 | 100 ms | 126 ms | 126 ms | 137.6 ms | 185.2 ms |
-| alacritty | 120 | 8 ms | 9 ms | 9 ms | 7.2 ms | 11.2 ms |
-| kitty | 96 | 8 ms | 17 ms | 17 ms | 17.9 ms | 25.7 ms |
-| ghostty | 60 | 17 ms | 17 ms | 17 ms | 16.5 ms | 23.6 ms |
-| wezterm | 59 | 17 ms | 25 ms | 26 ms | 46.4 ms | 59.8 ms |
-| rio | 120 | 8 ms | 9 ms | 9 ms | 18.1 ms | 22.2 ms |
+| waftty | 111 | 9 ms | 13 ms | 17 ms | 8.2 ms | 16.1 ms |
+| waftty quick | 114 | 9 ms | 12 ms | 13 ms | 7.6 ms | 11.6 ms |
+| xfce4-terminal | 10 | 103 ms | 126 ms | 126 ms | 84.8 ms | 179.4 ms |
+| guake | 10 | 106 ms | 127 ms | 127 ms | 142.8 ms | 178.2 ms |
+| alacritty | 120 | 8 ms | 9 ms | 9 ms | 6.9 ms | 11.0 ms |
+| kitty | 96 | 8 ms | 17 ms | 17 ms | 19.0 ms | 24.4 ms |
+| ghostty | 60 | 17 ms | 17 ms | 17 ms | 13.8 ms | 20.6 ms |
+| wezterm | 59 | 17 ms | 25 ms | 25 ms | 41.4 ms | 60.3 ms |
+| rio | 120 | 8 ms | 9 ms | 9 ms | 18.1 ms | 21.4 ms |
 
 ## CPU
 
@@ -90,15 +90,15 @@ Each figure is the PSS of the terminal's own processes after 40 MiB of output. L
 
 | Terminal | Idle | One line every 16 ms | While 40 MiB print | CPU time for 40 MiB |
 | --- | ---: | ---: | ---: | ---: |
-| waftty | 0.00% | 9.4% | 137% | 0.30 s |
-| waftty quick | 0.00% | 9.1% | 146% | 0.27 s |
-| xfce4-terminal | 0.00% | 2.7% | 81% | 0.31 s |
-| guake | 0.00% | 4.3% | 84% | 0.32 s |
-| alacritty | 0.00% | 1.7% | 103% | 0.30 s |
-| kitty | 0.01% | 1.1% | 95% | 0.54 s |
-| ghostty | 0.22% | 5.6% | 197% | 0.60 s |
-| wezterm | 0.00% | 3.2% | 122% | 1.12 s |
-| rio | 0.25% | 1.9% | 96% | 0.31 s |
+| waftty | 0.00% | 8.7% | 143% | 0.30 s |
+| waftty quick | 0.00% | 8.9% | 140% | 0.26 s |
+| xfce4-terminal | 0.00% | 2.4% | 79% | 0.27 s |
+| guake | 0.00% | 3.9% | 84% | 0.31 s |
+| alacritty | 0.00% | 2.0% | 103% | 0.31 s |
+| kitty | 0.03% | 2.1% | 95% | 0.53 s |
+| ghostty | 0.64% | 5.8% | 204% | 0.56 s |
+| wezterm | 0.00% | 2.9% | 123% | 1.13 s |
+| rio | 0.26% | 1.8% | 97% | 0.31 s |
 
 ## Latency and startup
 
@@ -108,12 +108,12 @@ Each figure is the PSS of the terminal's own processes after 40 MiB of output. L
 
 | Terminal | Plain | SGR | Unicode | Latency median | Latency p95 | Startup |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| waftty | 151 MB/s | 234 MB/s | 178 MB/s | 0.6 ms | 0.9 ms | 43 ms |
-| waftty quick | 221 MB/s | 240 MB/s | 185 MB/s | 0.6 ms | 0.8 ms | 43 ms |
-| xfce4-terminal | 96 MB/s | 131 MB/s | 69 MB/s | 0.7 ms | 0.9 ms | 64 ms |
-| guake | 116 MB/s | 129 MB/s | 64 MB/s | 0.5 ms | 0.8 ms | 174 ms |
-| alacritty | 124 MB/s | 145 MB/s | 118 MB/s | 1.3 ms | 1.6 ms | 80 ms |
-| kitty | 63 MB/s | 108 MB/s | 61 MB/s | 8.2 ms | 11.7 ms | 380 ms |
-| ghostty | 162 MB/s | 147 MB/s | 155 MB/s | 19.5 ms | 27.9 ms | 319 ms |
-| wezterm | 35 MB/s | 66 MB/s | 38 MB/s | 20.7 ms | 25.0 ms | 116 ms |
-| rio | 213 MB/s | 215 MB/s | 133 MB/s | 10.5 ms | 14.8 ms | 169 ms |
+| waftty | 141 MB/s | 228 MB/s | 176 MB/s | 0.6 ms | 0.8 ms | 47 ms |
+| waftty quick | 189 MB/s | 247 MB/s | 186 MB/s | 0.5 ms | 0.8 ms | 46 ms |
+| xfce4-terminal | 107 MB/s | 118 MB/s | 68 MB/s | 0.7 ms | 1.1 ms | 64 ms |
+| guake | 108 MB/s | 138 MB/s | 70 MB/s | 0.4 ms | 0.7 ms | 172 ms |
+| alacritty | 125 MB/s | 149 MB/s | 114 MB/s | 1.1 ms | 1.9 ms | 77 ms |
+| kitty | 65 MB/s | 109 MB/s | 61 MB/s | 7.6 ms | 11.7 ms | 370 ms |
+| ghostty | 175 MB/s | 148 MB/s | 164 MB/s | 23.1 ms | 32.8 ms | 260 ms |
+| wezterm | 35 MB/s | 65 MB/s | 38 MB/s | 21.5 ms | 24.9 ms | 111 ms |
+| rio | 209 MB/s | 204 MB/s | 136 MB/s | 9.6 ms | 15.6 ms | 162 ms |

@@ -312,6 +312,8 @@ pub struct Invocation {
     pub socket: String = ""
     /// Asks how to use the commands rather than for anything of waftty.
     pub help: bool = false
+    /// `send` got no TEXT, so it sends standard input.
+    pub input: bool = false
 }
 
 /// Reads `args`, which begin with one of `VERBS`, as the request they make.
@@ -375,6 +377,7 @@ pub fn invocation(args: Vec<String>, caller: String, cwd: String) -> Result<Invo
     if positional.len() > most { return Err(f"{op} takes {if most == 0 { "no pane" } else { "one pane" }}, not {positional.join(" ")}") }
     if !positional.is_empty() { out.request.target = positional[0] }
     if op == "send" && positional.len() == 2 { out.request.text = positional[1] }
+    out.input = op == "send" && positional.len() < 2
     if op == "run" && out.request.program.is_empty() { return Err("run needs a program") }
     if (op == "wait" || op == "send" || op == "focus" || op == "close") && out.request.target.is_empty() && caller.is_empty() {
         return Err(f"{op} needs a pane outside a waftty tab")
@@ -419,7 +422,7 @@ pub fn drive(args: Vec<String>) -> i64 {
         print(USAGE)
         return 0
     }
-    if asked.request.op == "send" && asked.request.text.is_empty() { asked.request.text = io::stdin().read_to_string() }
+    if asked.input { asked.request.text = io::stdin().read_to_string() }
     let conn = match connect(asked.socket) {
         Ok(c) => c
         Err(why) => {
@@ -543,6 +546,13 @@ mod tests {
         assert(capture.request.scrollback && capture.request.target == "tests")
         let Ok(send) = parse(["send", "--enter", "tests", "y"]) else { panic("send did not parse") }
         assert(send.request.enter && send.request.target == "tests" && send.request.text == "y")
+        assert(!send.input)
+        // An empty TEXT is a text of its own, which `--enter` follows; only
+        // a TEXT left out reads standard input.
+        let Ok(bare) = parse(["send", "--enter", "tests", ""]) else { panic("send did not parse") }
+        assert(!bare.input && bare.request.text.is_empty())
+        let Ok(piped) = parse(["send", "tests"]) else { panic("send did not parse") }
+        assert(piped.input)
         let Ok(listed) = parse(["list", "--json", "--socket=/run/w.sock"]) else { panic("list did not parse") }
         assert(listed.json && listed.socket == "/run/w.sock")
         assert_eq(parse(["wait", "a", "b"]), Err("wait takes one pane, not a b"))

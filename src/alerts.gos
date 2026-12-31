@@ -86,6 +86,20 @@ fn waited_for(status: Status) -> String {
     }
 }
 
+/// What a notification with `title` and `body` says: its body, or its title
+/// when it has no body.
+pub fn said(title: String, body: String) -> String {
+    if body.is_empty() { title } else { body }
+}
+
+/// Whether a notification that says `said` repeats the one its tab showed
+/// last and the user has not seen yet, which said `noted`. A program cannot
+/// tell which notification sequence a terminal reads (OSC 9, OSC 777 or
+/// OSC 99), so it sends one message in several, and they are one notification.
+pub fn repeats(noted: String, said: String) -> bool {
+    !said.is_empty() && said == noted
+}
+
 /// Whether a job that came to the front at `since` and left at `now`, both
 /// in milliseconds since the Unix epoch, ran at least `after_ms`.
 pub fn ran_long(since: i64, now: i64, after_ms: i64) -> bool {
@@ -183,6 +197,17 @@ mod tests {
         for n in 0..super::RECORDS_LIMIT + 5 { many = reported(many, status(f"task{n}", "working", "", "")).0 }
         assert_eq(many.records.len(), super::RECORDS_LIMIT)
         assert_eq(many.records[0].0, "task5")
+    }
+
+    #[test]
+    fn a_notification_repeats_the_unseen_one_that_said_the_same() {
+        // OSC 9 carries the words as its body, and OSC 99 may as its title.
+        assert_eq(super::said("agent", "Permission needed"), "Permission needed")
+        assert_eq(super::said("Permission needed", ""), "Permission needed")
+        assert(super::repeats("Permission needed", "Permission needed"))
+        assert(!super::repeats("Permission needed", "Done"))
+        assert(!super::repeats("", "Permission needed"))
+        assert(!super::repeats("", ""))
     }
 
     #[test]

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.5 - One notification per message
+
+- A program that posts the same message as two kinds of notification (OSC 9 and OSC 777, as agents do at a permission prompt) shows one notification, not two.
+- `waftty send --enter PANE ''` presses Enter instead of waiting for standard input.
+- Builds on windowing-gos 0.4.8, gui-engine-gos 0.8.3, gui-gos 0.6.3, and wezterm-lite 0.1.11. Requires Gossamer 0.94.2.
+
 ## 0.10.4 - Selecting through the scrollback
 
 - A selection grows as you scroll: turn the wheel while dragging, or drag past the top or bottom edge, faster the farther out. Shift+click moves its end.
