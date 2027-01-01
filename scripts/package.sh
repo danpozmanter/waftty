@@ -144,6 +144,51 @@ notices() {
         "$name" "$version" > "$dir/README.txt"
 }
 
+# What software centers and the AppImage catalog show of the app, as
+# AppStream describes it.
+metainfo() {
+    mkdir -p "$1"
+    cat > "$1/$app_id.metainfo.xml" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>$app_id</id>
+  <name>$name</name>
+  <summary>$comment</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <developer id="io.github.danpozmanter">
+    <name>$maintainer</name>
+  </developer>
+  <description>
+    <p>$description</p>
+    <p>It splits tabs into panes, tiles its windows, opens a quick terminal at a global shortcut, and lets scripts and agents drive its panes from the command line.</p>
+  </description>
+  <launchable type="desktop-id">$app_id.desktop</launchable>
+  <url type="homepage">https://danpozmanter.github.io/waftty/</url>
+  <url type="bugtracker">$homepage/issues</url>
+  <url type="vcs-browser">$homepage</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>A tab with Recent Directories open and the status bar showing</caption>
+      <image>https://danpozmanter.github.io/waftty/assets/screenshot.png</image>
+    </screenshot>
+  </screenshots>
+  <provides>
+    <binary>$exe</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="$version" date="$(date -u +%F)">
+      <url>$homepage/releases/tag/v$version</url>
+    </release>
+  </releases>
+</component>
+EOF
+    if command -v appstreamcli >/dev/null 2>&1; then
+        appstreamcli validate --no-net "$1/$app_id.metainfo.xml" >&2
+    fi
+}
+
 # The app writes its own icon when asked to.
 icon="$stage/icon.png"
 (cd "$stage" && GUI_EXPORT_ICON="$icon" SDL_VIDEO_DRIVER=offscreen "$binary" >/dev/null)
@@ -216,6 +261,7 @@ cp -r $bundle/bin $bundle/share %{buildroot}/usr/
 /usr/bin/$exe
 /usr/share/applications/$app_id.desktop
 /usr/share/icons/hicolor/*/apps/$app_id.png
+/usr/share/metainfo/$app_id.metainfo.xml
 /usr/share/doc/$exe
 EOF
     rpmbuild -bb --quiet --define "_topdir $top" --target "$arch" "$top/SPECS/$exe.spec" >&2
@@ -289,6 +335,7 @@ case "$platform" in
         if command -v desktop-file-validate >/dev/null 2>&1; then
             desktop-file-validate "$bundle/share/applications/$app_id.desktop"
         fi
+        metainfo "$bundle/share/metainfo"
         install -m755 "$root/scripts/install-xdg.sh" "$bundle/install.sh"
         tar -czf "$out/$base.tar.gz" -C "$stage" "$base"
         publish "$out/$base.tar.gz"

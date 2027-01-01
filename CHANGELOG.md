@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.6 - Scripts keep working while the display stalls
+
+- waftty no longer waits on the X server after every frame, so tabs keep running and `waftty run`, `list`, `send` and the other commands get their answers while the display is frozen.
+- The Linux and FreeBSD packages carry AppStream metadata, so software centers and the AppImage catalog can show waftty.
+- Builds on windowing-gos 0.4.9, gui-engine-gos 0.8.4, gui-gos 0.6.4, and wezterm-lite 0.1.11. Requires Gossamer 0.94.2.
+
 ## 0.10.5 - One notification per message
 
 - A program that posts the same message as two kinds of notification (OSC 9 and OSC 777, as agents do at a permission prompt) shows one notification, not two.

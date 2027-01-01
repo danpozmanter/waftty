@@ -36,6 +36,8 @@ if [ -d "$here/share/icons" ]; then
     rm -f "$hicolor/icon-theme.cache"
     if command -v gtk-update-icon-cache >/dev/null 2>&1; then gtk-update-icon-cache -q -f -t "$hicolor" || true; fi
 fi
+mkdir -p "$prefix/share/metainfo"
+install -m644 "$here/share/metainfo/$app_id.metainfo.xml" "$prefix/share/metainfo/$app_id.metainfo.xml"
 mkdir -p "$prefix/share/doc/$exe"
 cp -R "$here/share/doc/$exe/." "$prefix/share/doc/$exe/"
 if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database -q "$prefix/share/applications"; fi
