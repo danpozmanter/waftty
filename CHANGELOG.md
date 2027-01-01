@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.7 - Gossamer 0.94.11
+
+- waftty is built with Gossamer 0.94.11, which fixes many crashes and memory leaks in native programs.
+- Builds on windowing-gos 0.4.9, gui-engine-gos 0.8.4, gui-gos 0.6.4, and wezterm-lite 0.1.11. Requires Gossamer 0.94.11.
+
 ## 0.10.6 - Scripts keep working while the display stalls
 
 - waftty no longer waits on the X server after every frame, so tabs keep running and `waftty run`, `list`, `send` and the other commands get their answers while the display is frozen.
