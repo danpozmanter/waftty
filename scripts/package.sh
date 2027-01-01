@@ -166,7 +166,6 @@ metainfo() {
   <launchable type="desktop-id">$app_id.desktop</launchable>
   <url type="homepage">https://danpozmanter.github.io/waftty/</url>
   <url type="bugtracker">$homepage/issues</url>
-  <url type="vcs-browser">$homepage</url>
   <screenshots>
     <screenshot type="default">
       <caption>A tab with Recent Directories open and the status bar showing</caption>
